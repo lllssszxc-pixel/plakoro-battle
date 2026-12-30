@@ -5,9 +5,10 @@ import { useI18n } from '../i18n'
 import FighterFigure from './FighterFigure.vue'
 import TypeBadge from './TypeBadge.vue'
 
-defineProps({
+const props = defineProps({
   open: { type: Boolean, default: false },
   title: { type: String, default: '選擇寶可夢' },
+  allowedIds: { type: Array, default: null },
 })
 
 const emit = defineEmits(['close', 'select'])
@@ -16,9 +17,15 @@ const { t, pickText } = useI18n()
 const activeSeries = ref('all')
 const query = ref('')
 
-// 嚴格排除進化形態（火恐龍/噴火龍/卡咪龜/水箭龜/妙蛙草/妙蛙花），只能從基礎寶可夢開始
+// 嚴格排除進化形態（火恐龍/噴火龍/卡咪龜/水箭龜/妙蛙草/妙蛙花），只能從基礎寶可夢開始；若為陣容選擇則僅限自己所選的 6 隻
 const selectableFighters = computed(() =>
-  FIGHTERS.filter((f) => f.series !== 'evolution')
+  FIGHTERS.filter((f) => {
+    if (f.series === 'evolution') return false
+    if (Array.isArray(props.allowedIds) && props.allowedIds.length > 0) {
+      return props.allowedIds.includes(f.id)
+    }
+    return true
+  })
 )
 
 const grouped = computed(() => {

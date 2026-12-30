@@ -34,15 +34,15 @@ function go(target) {
           </p>
         </button>
 
-        <button id="btn-virtual-pvp" type="button" class="panel v-card is-pvp" @click="go('virtual-hub-pvp')">
+        <button id="btn-virtual-pvp" type="button" class="panel v-card is-pvp" @click="go('virtual-friend-hub')">
           <div class="v-top">
-            <span class="pill pill-dark">雙人面對面</span>
+            <span class="pill pill-dark">面對面 · 線上房間</span>
             <span class="v-arrow mono">→</span>
           </div>
           <div class="v-emoji" aria-hidden="true">🎲</div>
           <h2>與朋友對戰</h2>
           <p>
-            免帶實體骰子也能同機上下反向對戰！內建 1on1、3on3、車輪戰、雙打（含能量骰配置與借用隊友骰子）。
+            可選 <strong>雙人面對面</strong>（同機上下反向對戰）或 <strong>線上對戰</strong>（開房間生成 4 碼＋邀請連結，或輸入房號配對）！
           </p>
         </button>
       </section>

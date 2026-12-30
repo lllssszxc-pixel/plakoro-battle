@@ -2,6 +2,7 @@
 defineProps({
   title: { type: String, required: true },
   subtitle: { type: String, default: '' },
+  backTo: { type: String, default: '' },
 })
 </script>
 

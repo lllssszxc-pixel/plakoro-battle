@@ -1,6 +1,8 @@
 <script setup>
-import { computed } from 'vue'
+import { ref, computed, onMounted } from 'vue'
+import { App as CapApp } from '@capacitor/app'
 import { useNavigation } from './composables/useNavigation'
+import { normalizeRoomCode } from './composables/useOnlineRoom'
 import { useI18n } from './i18n'
 import { SITE_CONFIG } from './config/site'
 
@@ -9,15 +11,67 @@ import ConfirmModal from './components/ConfirmModal.vue'
 import ToastBar from './components/ToastBar.vue'
 
 import EntryView from './views/EntryView.vue'
+import BattleEntryView from './views/BattleEntryView.vue'
+import PokemonDexView from './views/PokemonDexView.vue'
+import CollectionView from './views/CollectionView.vue'
+import TradeView from './views/TradeView.vue'
 import VirtualDiceView from './views/VirtualDiceView.vue'
+import VirtualFriendHubView from './views/VirtualFriendHubView.vue'
+import OnlineBattleView from './views/OnlineBattleView.vue'
 import DuelHubView from './views/DuelHubView.vue'
 import DuelView from './views/DuelView.vue'
 import TeamDuelView from './views/TeamDuelView.vue'
 import DoublesDuelView from './views/DoublesDuelView.vue'
 
+const { currentView, navigate } = useNavigation()
+const { pickText } = useI18n()
+
+const pendingRoomCode = ref('')
+
+function handleDeepLink(rawUrl) {
+  if (!rawUrl) return
+  try {
+    const parsed = new URL(rawUrl)
+    const r = parsed.searchParams.get('room')
+    if (r) {
+      const clean = normalizeRoomCode(r)
+      if (clean.length === 4) {
+        pendingRoomCode.value = clean
+        navigate('online-battle', { force: true })
+      }
+    }
+  } catch {
+    const m = String(rawUrl).match(/[?&]room=([A-Za-z0-9]{4})/)
+    if (m) {
+      pendingRoomCode.value = normalizeRoomCode(m[1])
+      navigate('online-battle', { force: true })
+    }
+  }
+}
+
+onMounted(() => {
+  // 網頁版：偵測 ?room=XXXX 邀請連結並自動進入線上對戰配對
+  handleDeepLink(window.location.href)
+
+  // App 版（Capacitor Android）：監聽 plakorobattle://join?room=XXXX 或 HTTPS 深連結跳轉
+  try {
+    CapApp.addListener('appUrlOpen', (ev) => {
+      if (ev?.url) handleDeepLink(ev.url)
+    })
+  } catch {
+    // running on web without native bridge
+  }
+})
+
 const VIEW_MAP = {
   entry: { component: EntryView },
+  'battle-entry': { component: BattleEntryView },
+  'pokemon-dex': { component: PokemonDexView },
+  collection: { component: CollectionView },
+  trade: { component: TradeView },
   virtual: { component: VirtualDiceView },
+  'virtual-friend-hub': { component: VirtualFriendHubView },
+  'online-battle': { component: OnlineBattleView },
   duel: { component: DuelHubView, props: { diceMode: 'physical', opponentMode: 'pvp' } },
   'duel-1on1': { component: DuelView, props: { diceMode: 'physical', opponentMode: 'pvp' } },
   'duel-3on3': { component: TeamDuelView, props: { mode: '3on3', diceMode: 'physical', opponentMode: 'pvp' } },
@@ -35,10 +89,13 @@ const VIEW_MAP = {
   'virtual-pvp-doubles': { component: DoublesDuelView, props: { diceMode: 'virtual', opponentMode: 'pvp' } },
 }
 
-const { currentView } = useNavigation()
-const { pickText } = useI18n()
-
 const activeEntry = computed(() => VIEW_MAP[currentView.value] || VIEW_MAP.entry)
+const activeProps = computed(() => {
+  if (currentView.value === 'online-battle') {
+    return { initialRoomCode: pendingRoomCode.value }
+  }
+  return activeEntry.value.props || {}
+})
 </script>
 
 <template>
@@ -46,7 +103,12 @@ const activeEntry = computed(() => VIEW_MAP[currentView.value] || VIEW_MAP.entry
     <GlobalTopBar />
 
     <transition name="fade-slide" mode="out-in">
-      <component :is="activeEntry.component" v-bind="activeEntry.props || {}" :key="currentView" />
+      <component
+        :is="activeEntry.component"
+        v-bind="activeProps"
+        :key="currentView"
+        @consumed-room="pendingRoomCode = ''"
+      />
     </transition>
 
     <!-- 右下角固定標記：粉絲自製 -->

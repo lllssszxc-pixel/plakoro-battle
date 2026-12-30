@@ -30,6 +30,8 @@ import SealMoveModal from '../components/SealMoveModal.vue'
 import EnergyDiceConfigModal from '../components/EnergyDiceConfigModal.vue'
 import SelectDiceModal from '../components/SelectDiceModal.vue'
 import VirtualRollModal from '../components/VirtualRollModal.vue'
+import RosterDraftPanel from '../components/RosterDraftPanel.vue'
+import RosterPreviewStrip from '../components/RosterPreviewStrip.vue'
 
 const props = defineProps({
   diceMode: { type: String, default: 'physical' }, // 'physical' | 'virtual'
@@ -53,9 +55,34 @@ const modeHeaderTitle = computed(() => {
 })
 
 const phase = ref('secret') // 'secret' | 'battle' | 'finished'
+const draftDone = ref(false)
+const draftMode = ref('free') // 'free' | 'roster'
+const rosterPoolA = ref([])
+const rosterPoolB = ref([])
 const firstPlayer = ref('A') // 'A' | 'B'
 const secretSide = ref('A')
 const secretRevealed = ref(true)
+const currentAllowedIds = computed(() =>
+  draftMode.value === 'roster' ? (secretSide.value === 'A' ? rosterPoolA.value : rosterPoolB.value) : null
+)
+const opponentRosterIds = computed(() =>
+  draftMode.value === 'roster' ? (secretSide.value === 'A' ? rosterPoolB.value : rosterPoolA.value) : []
+)
+function onDraftFree() {
+  draftMode.value = 'free'
+  rosterPoolA.value = []
+  rosterPoolB.value = []
+  draftDone.value = true
+}
+function onDraftRosterComplete(payload) {
+  draftMode.value = 'roster'
+  rosterPoolA.value = payload.rosterA
+  rosterPoolB.value = payload.rosterB
+  draftDone.value = true
+  secretSide.value = 'A'
+  secretRevealed.value = true
+  showToast('雙方 6 隻陣容已確定！暗選時可查看對方陣容並從自己的 6 隻挑選')
+}
 
 const pickA = ref(null)
 const pickB = ref(null)
@@ -422,7 +449,11 @@ function setUseEvoSet(val) {
 }
 
 function randomSecretPick() {
-  onSelectFighter(SELECTABLE_FIGHTERS[Math.floor(Math.random() * SELECTABLE_FIGHTERS.length)], true)
+  const allowed = currentAllowedIds.value
+  const pool = allowed?.length
+    ? SELECTABLE_FIGHTERS.filter((f) => allowed.includes(f.id))
+    : SELECTABLE_FIGHTERS
+  onSelectFighter(pool[Math.floor(Math.random() * pool.length)], true)
 }
 
 function toggleMove(mIdx) {
@@ -468,7 +499,10 @@ function toggleEvoMove(stageIdx, mIdx) {
 }
 
 function assignRandomCpuPick() {
-  const cpuFighter = SELECTABLE_FIGHTERS[Math.floor(Math.random() * SELECTABLE_FIGHTERS.length)]
+  const pool = draftMode.value === 'roster' && rosterPoolB.value.length
+    ? SELECTABLE_FIGHTERS.filter((f) => rosterPoolB.value.includes(f.id))
+    : SELECTABLE_FIGHTERS
+  const cpuFighter = pool[Math.floor(Math.random() * pool.length)]
   const defaultMoves = [0, 1, 2, 3].filter((i) => i < cpuFighter.moves.length)
   pickB.value = cpuFighter
   useEvoSetB.value = Boolean(cpuFighter.canEvolve)
@@ -1099,6 +1133,17 @@ function resetSecret() {
         </template>
       </ViewHeader>
 
+      <RosterDraftPanel
+        v-if="!draftDone"
+        :label-a="labelA"
+        :label-b="labelB"
+        :is-cpu="isCpu"
+        :mode-name="modeHeaderTitle"
+        @free="onDraftFree"
+        @roster-complete="onDraftRosterComplete"
+      />
+
+      <template v-else>
       <!-- 先攻選擇 -->
       <div class="panel first-turn-bar">
         <span class="toolbar-lbl">決定先攻玩家：</span>
@@ -1137,6 +1182,11 @@ function resetSecret() {
         </div>
 
         <div v-else class="secret-body">
+          <RosterPreviewStrip
+            v-if="draftMode === 'roster'"
+            :label="secretSide === 'A' ? labelB : labelA"
+            :fighter-ids="opponentRosterIds"
+          />
           <div class="secret-pick-box">
             <button v-if="!currentPick" type="button" class="empty-pick" @click="pickerOpen = true">
               + {{ isCpu ? '選擇你的寶可夢' : '暗選你的寶可夢' }}
@@ -1202,6 +1252,7 @@ function resetSecret() {
           </div>
         </div>
       </section>
+      </template>
     </template>
 
     <!-- 對戰階段 -->
@@ -1376,6 +1427,7 @@ function resetSecret() {
 
     <FighterPickerModal
       :open="pickerOpen"
+      :allowed-ids="currentAllowedIds"
       :title="`暗選寶可夢（${secretSide === 'A' ? labelA : labelB}）`"
       @close="pickerOpen = false"
       @select="onSelectFighter"

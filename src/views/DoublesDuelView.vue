@@ -30,6 +30,8 @@ import VirtualRollModal from '../components/VirtualRollModal.vue'
 import SwitchRuleModal from '../components/SwitchRuleModal.vue'
 import SwitchCharRollModal from '../components/SwitchCharRollModal.vue'
 import SelfEffectTargetModal from '../components/SelfEffectTargetModal.vue'
+import RosterDraftPanel from '../components/RosterDraftPanel.vue'
+import RosterPreviewStrip from '../components/RosterPreviewStrip.vue'
 
 const SELECTABLE_FIGHTERS = FIGHTERS.filter((f) => f.series !== 'evolution')
 
@@ -53,9 +55,34 @@ const modeHeaderTitle = computed(() => {
 })
 
 const phase = ref('secret') // 'secret' | 'battle' | 'finished'
+const draftDone = ref(false)
+const draftMode = ref('free') // 'free' | 'roster'
+const rosterPoolA = ref([])
+const rosterPoolB = ref([])
 const firstPlayer = ref('A') // 'A' | 'B'
 const secretSide = ref('A')
 const secretRevealed = ref(true)
+const currentAllowedIds = computed(() =>
+  draftMode.value === 'roster' ? (secretSide.value === 'A' ? rosterPoolA.value : rosterPoolB.value) : null
+)
+const opponentRosterIds = computed(() =>
+  draftMode.value === 'roster' ? (secretSide.value === 'A' ? rosterPoolB.value : rosterPoolA.value) : []
+)
+function onDraftFree() {
+  draftMode.value = 'free'
+  rosterPoolA.value = []
+  rosterPoolB.value = []
+  draftDone.value = true
+}
+function onDraftRosterComplete(payload) {
+  draftMode.value = 'roster'
+  rosterPoolA.value = payload.rosterA
+  rosterPoolB.value = payload.rosterB
+  draftDone.value = true
+  secretSide.value = 'A'
+  secretRevealed.value = true
+  showToast('雙方 6 隻陣容已確定！暗選時可查看對方陣容並從自己的 6 隻挑選')
+}
 const allowSwitch = ref(false) // Req 3: 預設不可替換
 const switchRule = ref('charDie') // 'charDie' | 'reduceEnergy'
 const switchRuleModalOpen = ref(false)
@@ -416,7 +443,11 @@ function toggleMove(slot, stageKey, mIdx) {
 }
 
 function randomFillCurrent() {
-  const pool = [...SELECTABLE_FIGHTERS].sort(() => Math.random() - 0.5)
+  const allowed = currentAllowedIds.value
+  const src = allowed?.length
+    ? SELECTABLE_FIGHTERS.filter((f) => allowed.includes(f.id))
+    : SELECTABLE_FIGHTERS
+  const pool = [...src].sort(() => Math.random() - 0.5)
   activeSlotsRef().value = [makeCharSlot(pool[0], true), makeCharSlot(pool[1], true)]
   activeBenchRef().value = [makeCharSlot(pool[2], true), makeCharSlot(pool[3], true)]
   playClick()
@@ -424,7 +455,10 @@ function randomFillCurrent() {
 }
 
 function assignRandomCpuTeam() {
-  const pool = [...SELECTABLE_FIGHTERS].sort(() => Math.random() - 0.5)
+  const src = draftMode.value === 'roster' && rosterPoolB.value.length
+    ? SELECTABLE_FIGHTERS.filter((f) => rosterPoolB.value.includes(f.id))
+    : SELECTABLE_FIGHTERS
+  const pool = [...src].sort(() => Math.random() - 0.5)
   slotsB.value = [makeCharSlot(pool[0], true), makeCharSlot(pool[1], true)]
   benchB.value = [makeCharSlot(pool[2], true), makeCharSlot(pool[3], true)]
 }
@@ -1461,6 +1495,17 @@ function resetSecret() {
         </template>
       </ViewHeader>
 
+      <RosterDraftPanel
+        v-if="!draftDone"
+        :label-a="labelA"
+        :label-b="labelB"
+        :is-cpu="isCpu"
+        :mode-name="modeHeaderTitle"
+        @free="onDraftFree"
+        @roster-complete="onDraftRosterComplete"
+      />
+
+      <template v-else>
       <div class="panel setup-toolbar">
         <div class="rule-row">
           <span class="pill pill-dark mono">HP 固定 120</span>
@@ -1514,6 +1559,11 @@ function resetSecret() {
         </div>
 
         <template v-else>
+          <RosterPreviewStrip
+            v-if="draftMode === 'roster'"
+            :label="secretSide === 'A' ? labelB : labelA"
+            :fighter-ids="opponentRosterIds"
+          />
           <div class="pair-grid">
             <section v-for="idx in [0, 1]" :key="idx" class="num-group">
               <header class="ng-head">
@@ -1610,6 +1660,7 @@ function resetSecret() {
           </div>
         </template>
       </section>
+      </template>
     </template>
 
     <!-- 2 人雙打對戰畫面 -->
@@ -1939,6 +1990,7 @@ function resetSecret() {
 
     <FighterPickerModal
       :open="!!pickerTarget"
+      :allowed-ids="currentAllowedIds"
       :title="`選擇寶可夢（${secretSide === 'A' ? labelA : labelB} · ${actionNumbersFor(secretSide)[pickerTarget?.idx ?? 0]}號${pickerTarget?.zone === 'bench' ? '備戰' : '先發'}）`"
       @close="pickerTarget = null"
       @select="onSelectFighter"

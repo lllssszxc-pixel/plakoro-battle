@@ -2,11 +2,12 @@ import { ref } from 'vue'
 
 /**
  * 元件狀態式 SPA 路由
- * 首頁 ('entry') → 'duel'（實體骰）或 'virtual'（虛擬骰 → 'virtual-hub-cpu' / 'virtual-hub-pvp'）
+ * 首頁 ('entry') → 'battle-entry' | 'pokemon-dex' | 'collection' | 'trade'
+ * 'battle-entry' → 'duel'（實體骰）| 'virtual'（虛擬骰 → 'virtual-hub-cpu' | 'virtual-friend-hub' → 'virtual-hub-pvp' | 'online-battle'）
  */
 const currentView = ref('entry')
 const leaveConfirmOpen = ref(false)
-const pendingTarget = ref('duel')
+const pendingTarget = ref('battle-entry')
 
 const GUARDED_HUB_MAP = {
   'duel-1on1': 'duel',
@@ -23,7 +24,19 @@ const GUARDED_HUB_MAP = {
   'virtual-pvp-doubles': 'virtual-hub-pvp',
 }
 
-const HUB_VIEWS = new Set(['duel', 'virtual', 'virtual-hub-cpu', 'virtual-hub-pvp', 'entry'])
+const HUB_VIEWS = new Set([
+  'entry',
+  'battle-entry',
+  'pokemon-dex',
+  'collection',
+  'trade',
+  'duel',
+  'virtual',
+  'virtual-hub-cpu',
+  'virtual-friend-hub',
+  'virtual-hub-pvp',
+  'online-battle',
+])
 
 export function useNavigation() {
   function navigate(viewId, options = {}) {
@@ -43,17 +56,27 @@ export function useNavigation() {
   }
 
   function goBack() {
-    if (currentView.value in GUARDED_HUB_MAP) {
-      navigate(GUARDED_HUB_MAP[currentView.value])
-    } else if (currentView.value === 'virtual-hub-cpu' || currentView.value === 'virtual-hub-pvp') {
+    const v = currentView.value
+    if (v in GUARDED_HUB_MAP) {
+      navigate(GUARDED_HUB_MAP[v])
+    } else if (v === 'virtual-hub-pvp' || v === 'online-battle') {
+      navigate('virtual-friend-hub', { force: true })
+    } else if (v === 'virtual-hub-cpu' || v === 'virtual-friend-hub') {
       navigate('virtual', { force: true })
-    } else if (currentView.value === 'duel' || currentView.value === 'virtual') {
+    } else if (v === 'duel' || v === 'virtual') {
+      navigate('battle-entry', { force: true })
+    } else if (
+      v === 'battle-entry' ||
+      v === 'pokemon-dex' ||
+      v === 'collection' ||
+      v === 'trade'
+    ) {
       navigate('entry', { force: true })
     }
   }
 
   function parentHubFor(viewId) {
-    return GUARDED_HUB_MAP[viewId] || 'duel'
+    return GUARDED_HUB_MAP[viewId] || 'battle-entry'
   }
 
   function confirmLeave() {

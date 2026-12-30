@@ -5,6 +5,7 @@ import { getType } from '../data/types'
 import {
   rollEnergyDie,
   rollCharacterDie,
+  rollEvolutionDie,
   checkEnergyCost,
   parseMoveSpecials,
   isOrientEffectSuccess,
@@ -37,7 +38,7 @@ const energyResults = ref([]) // [{ dieId, faceLabel, pips }]
 const previewEnergyPips = ref([])
 const charResult = ref(null) // ORIENTATION object
 const previewChar = ref(ORIENTATIONS[0])
-const evoSuccess = ref(false) // for 進化！ evolution die (50% evolve symbol simulated as 3/6 faces -> wait: Plakoro evo die = 2/6 or 3/6, let's use 50% or 3/6)
+const evoSuccess = ref(false) // 進化骰：6 面中 4 面成功、2 面失敗 (4/6 = 66.7%)
 const multiHits = ref(0) // extra bonus hits including first
 const rollHistory = ref([]) // [{ step, orient, success }]
 const isFollowUpRoll = ref(false)
@@ -126,8 +127,8 @@ function finishRoll(charOnly) {
     energyResults.value = props.diceToRoll.map((d) => rollEnergyDie(d))
     hasResolvedInitial.value = true
     if (isEvoCard.value) {
-      // 官方進化骰模擬：2/6（約 33.3%）或 3/6（50%）；此處採 50% 清晰模擬進化符號擲出
-      evoSuccess.value = Math.random() < 0.5
+      // 官方進化骰：4 面成功進化、2 面進化失敗（4/6 = 66.7%，與能量骰無關）
+      evoSuccess.value = rollEvolutionDie().success
     } else {
       evoSuccess.value = false
     }
@@ -298,11 +299,11 @@ function finishAndEmit() {
 
         <!-- 進化骰結果 -->
         <section v-if="isEvoCard && !isFollowUpRoll" class="vr-section">
-          <div class="vr-sec-title">進化骰判定</div>
+          <div class="vr-sec-title">進化骰判定（4 面成功／2 面失敗 · 66.7%）</div>
           <div class="vr-judge" :class="rolling ? 'info' : evoSuccess ? 'ok' : 'fail'">
             <template v-if="rolling">擲進化骰中...</template>
-            <template v-else-if="evoSuccess">✨ 擲出進化符號！進化成功（HP +30、能量骰 +1）</template>
-            <template v-else>未擲出進化符號，改看角色骰結果</template>
+            <template v-else-if="evoSuccess">✨ 擲出進化面（4/6）！進化成功（HP +30、能量骰 +1）</template>
+            <template v-else>擲出失敗面（2/6），改看角色骰結果</template>
           </div>
         </section>
 

@@ -22,6 +22,25 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <!-- Custom scheme deep link: plakorobattle://join?room=XXXX -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="plakorobattle" android:host="join" />
+            </intent-filter>
+
+            <!-- HTTPS share link fallback: https://lllssszxc-pixel.github.io/plakoro-battle/?room=XXXX -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data
+                    android:scheme="https"
+                    android:host="lllssszxc-pixel.github.io"
+                    android:pathPrefix="/plakoro-battle" />
+            </intent-filter>
+
         </activity>
 
         <provider

@@ -182,6 +182,27 @@ export function checkEnergyCost(rolledPips, costArray = []) {
   }
 }
 
+export const EVOLUTION_DIE_SUCCESS_FACES = 4
+export const EVOLUTION_DIE_TOTAL_FACES = 6
+
+export function calculateEvolutionSuccessRate() {
+  const rate = EVOLUTION_DIE_SUCCESS_FACES / EVOLUTION_DIE_TOTAL_FACES
+  return {
+    rate,
+    percent: `${(rate * 100).toFixed(1)}%`,
+    successOutcomes: EVOLUTION_DIE_SUCCESS_FACES,
+    totalOutcomes: EVOLUTION_DIE_TOTAL_FACES,
+  }
+}
+
+export function rollEvolutionDie() {
+  const face = Math.floor(Math.random() * EVOLUTION_DIE_TOTAL_FACES) + 1 // 1..6
+  return {
+    face,
+    success: face <= EVOLUTION_DIE_SUCCESS_FACES,
+  }
+}
+
 /**
  * 精確計算一組能量骰發動某招式的理論成功率（使用 DP 精確枚舉所有骰面組合，無隨機浮動）
  * 回傳 { rate: 0..1, percent: 'XX.X%', successOutcomes, totalOutcomes }

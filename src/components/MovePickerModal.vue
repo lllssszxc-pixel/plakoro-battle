@@ -2,7 +2,11 @@
 import { ref, computed, watch } from 'vue'
 import { useI18n } from '../i18n'
 import { isEvoMoveLocked } from '../utils/evolution'
-import { calculateExactMoveSuccessRate, createOptimalDiceSet } from '../utils/virtualDice'
+import {
+  calculateExactMoveSuccessRate,
+  calculateEvolutionSuccessRate,
+  createOptimalDiceSet,
+} from '../utils/virtualDice'
 import FighterFigure from './FighterFigure.vue'
 import TypeBadge from './TypeBadge.vue'
 import MoveCardVisual from './MoveCardVisual.vue'
@@ -75,12 +79,15 @@ const effectiveDice = computed(() => {
 })
 
 function probForMove(mv) {
-  if (!mv) return { rate: 0, percent: '0%', successOutcomes: 0, totalOutcomes: 1, isFree: false }
-  if (mv.isEvolutionCard || !mv.cost || mv.cost.length === 0) {
-    return { rate: 1, percent: '100%', successOutcomes: 1, totalOutcomes: 1, isFree: true }
+  if (!mv) return { rate: 0, percent: '0%', successOutcomes: 0, totalOutcomes: 1, isFree: false, isEvoDie: false }
+  if (mv.isEvolutionCard) {
+    return { ...calculateEvolutionSuccessRate(), isFree: false, isEvoDie: true }
+  }
+  if (!mv.cost || mv.cost.length === 0) {
+    return { rate: 1, percent: '100%', successOutcomes: 1, totalOutcomes: 1, isFree: true, isEvoDie: false }
   }
   const r = calculateExactMoveSuccessRate(effectiveDice.value, mv.cost)
-  return { ...r, isFree: false }
+  return { ...r, isFree: false, isEvoDie: false }
 }
 
 function probTierClass(rate) {
@@ -207,14 +214,22 @@ function handleToggle(mIdx) {
               />
             </button>
 
-            <!-- 每個招式圖案下方顯示依配置能量骰精確計算的發動機率 -->
+            <!-- 每個招式圖案下方顯示依配置能量骰（或進化骰 4/6）精確計算的發動機率 -->
             <div
               v-if="showEnergyDice"
               class="mp-prob-bar"
-              :class="probTierClass(probForMove(mv).rate)"
+              :class="probForMove(mv).isEvoDie ? 'prob-evo' : probTierClass(probForMove(mv).rate)"
             >
               <span class="prob-lbl">
-                {{ probForMove(mv).isFree ? '免費發動率' : activeStage > 0 ? '發動率（基礎3骰）' : '發動率（3骰）' }}
+                {{
+                  probForMove(mv).isEvoDie
+                    ? '進化骰（無關能量骰）'
+                    : probForMove(mv).isFree
+                      ? '免費發動率'
+                      : activeStage > 0
+                        ? '發動率（基礎3骰）'
+                        : '發動率（3骰）'
+                }}
               </span>
               <strong class="mono prob-val">
                 {{ probForMove(mv).percent }}
@@ -432,6 +447,12 @@ function handleToggle(mIdx) {
   background: linear-gradient(90deg, #ffecea 0%, #ffd8d4 100%);
   border-color: #d1483a;
   color: #7c1f16;
+}
+
+.mp-prob-bar.prob-evo {
+  background: linear-gradient(90deg, #f5eaff 0%, #e6d1ff 100%);
+  border-color: #8442cc;
+  color: #421475;
 }
 
 .mp-selected-pill {
