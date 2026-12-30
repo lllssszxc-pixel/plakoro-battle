@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Plakoro對戰！</string>
+    <string name="title_activity_main">Plakoro對戰！</string>
+    <string name="package_name">com.plakoro.battle</string>
+    <string name="custom_url_scheme">com.plakoro.battle</string>
+</resources>

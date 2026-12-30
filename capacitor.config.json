@@ -1,0 +1,9 @@
+{
+  "appId": "com.plakoro.battle",
+  "appName": "Plakoro對戰！",
+  "webDir": "dist",
+  "bundledWebRuntime": false,
+  "android": {
+    "backgroundColor": "#142437"
+  }
+}

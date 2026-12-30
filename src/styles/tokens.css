@@ -1,0 +1,82 @@
+/* ==========================================================================
+   Design Tokens — 集中管理全站色彩、字體、圓角、陰影與屬性配色
+   修改這裡即可快速更換整套網站主題風格
+   ========================================================================== */
+
+:root {
+  /* Core Neutral Palette (Warm Paper Minimalism) */
+  --bg: #fafaf6;
+  --card: #ffffff;
+  --ink: #3a3a3a;
+  --ink-strong: #1f1f1d;
+  --sub: #8f8f88;
+  --muted: #b0afa8;
+  --line: #eceae3;
+  --line-strong: #dedbd1;
+
+  /* Accent Tokens */
+  --accent: #edf7d6;
+  --accent-strong: #1f1f1d;
+  --lime: #b8f229;
+  --lime-hover: #a7e11d;
+  --lime-ink: #1a2400;
+  --line-green: #06c755;
+  --info-blue: #2a6fe8;
+
+  /* Semantic Combat Tokens */
+  --danger: #f3a8a8;
+  --danger-strong: #d94c4c;
+  --heal: #9fd6b5;
+  --amp: #b6e28e;
+  --down: #f0a0a0;
+  --weak: #ffd86b;
+
+  /* Metallic Rank Gradients */
+  --metal-bronze: linear-gradient(160deg, #edbf77, #c28a53);
+  --metal-silver: linear-gradient(160deg, #f2f2f2, #a8a8a8);
+  --metal-gold: linear-gradient(160deg, #ffe9a8, #f0b400);
+
+  /* Duel Player Side Tokens */
+  --trainerA-bg: #ffc2e3;
+  --trainerA-btn: #ff9fcf;
+  --trainerB-bg: #a9d8f5;
+  --trainerB-btn: #7ec1ee;
+
+  /* 11 Element / Type Pastel Tokens */
+  --t-grass: #b8e6c1;
+  --t-fire: #ffb199;
+  --t-water: #a9d6e5;
+  --t-electric: #ffe28a;
+  --t-psychic: #e3b8f0;
+  --t-fighting: #f4a6a6;
+  --t-dark: #b0a8c0;
+  --t-steel: #c7ccd1;
+  --t-flying: #c9e4ff;
+  --t-dragon: #b8a9e0;
+  --t-normal: #e6e2d3;
+
+  /* Tier Maker Colors */
+  --tier-s: #ff8e8e;
+  --tier-a: #ffb980;
+  --tier-b: #ffe17a;
+  --tier-c: #b9e88a;
+  --tier-d: #8fd3f4;
+
+  /* Typography */
+  --font-display: 'Outfit', 'Noto Sans TC', 'Noto Sans JP', sans-serif;
+  --font-ui: 'Noto Sans TC', 'Noto Sans JP', -apple-system, BlinkMacSystemFont, 'PingFang TC', sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Radii & Shadows */
+  --radius: 12px;
+  --radius-sm: 8px;
+  --radius-lg: 18px;
+  --radius-pill: 999px;
+  --shadow: 0 4px 18px rgba(60, 60, 50, 0.08);
+  --shadow-card: 0 2px 6px rgba(60, 60, 50, 0.14);
+  --shadow-card-hover: 0 6px 14px rgba(60, 60, 50, 0.18);
+  --shadow-modal: 0 20px 56px rgba(20, 20, 18, 0.24);
+
+  /* Layout */
+  --marquee-height: 36px;
+}

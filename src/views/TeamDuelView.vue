@@ -1,0 +1,1496 @@
+<script setup>
+import { ref, computed } from 'vue'
+import { FIGHTERS, STANDARD_HP, EFFECT_LABELS } from '../data/fighters'
+import { resolveMoveOutcome } from '../utils/battleMath'
+import {
+  isEvoMoveLocked,
+  getDisplayFighter,
+  getNextStageInfo,
+  getNextStageName,
+  isEvoFailureExtraTurn,
+  getStageLabel,
+  getMoveCooldownKey,
+} from '../utils/evolution'
+import { useI18n } from '../i18n'
+import { useNavigation } from '../composables/useNavigation'
+import { useStore } from '../composables/useStore'
+import { useSound } from '../composables/useSound'
+import ViewHeader from '../components/ViewHeader.vue'
+import FighterFigure from '../components/FighterFigure.vue'
+import TypeBadge from '../components/TypeBadge.vue'
+import FighterPickerModal from '../components/FighterPickerModal.vue'
+import MoveCardModal from '../components/MoveCardModal.vue'
+
+const SELECTABLE_FIGHTERS = FIGHTERS.filter((f) => f.series !== 'evolution')
+
+const props = defineProps({
+  mode: {
+    type: String,
+    default: '3on3', // '3on3' | 'gauntlet'
+    validator: (v) => v === '3on3' || v === 'gauntlet',
+  },
+})
+
+const { t, pickText } = useI18n()
+const { navigate } = useNavigation()
+const { showToast } = useStore()
+const { playClick, playRoll, playEvolve } = useSound()
+
+const TEAM_SIZE = 3
+const isGauntlet = computed(() => props.mode === 'gauntlet')
+const allowSwitch = ref(true)
+const isLeagueSwitch = computed(() => !isGauntlet.value && allowSwitch.value)
+
+const modeTitle = computed(() =>
+  isGauntlet.value
+    ? `${t('modeDuel')} · ${t('formatGauntlet')}`
+    : `${t('modeDuel')} · ${t('format3on3')}`
+)
+
+const modeSubtitle = computed(() => {
+  if (isGauntlet.value) {
+    return '固定 HP 120｜3 隻制暗選模式：決定先攻後各自暗選 3 隻並指定首發。先攻首回合 2 顆能量骰，後續皆為 3 顆；留場維持原血量不回 120。'
+  }
+  if (allowSwitch.value) {
+    return '固定 HP 120｜可替換（3 隻暗選模式）：決定先攻後暗選 3 隻。自己回合可點招式卡攻擊或替換（擲站立骰）；先攻首回合 2 顆骰，後續皆 3 顆。'
+  }
+  return '固定 HP 120｜不可替換（3 隻暗選模式）：決定先攻後暗選 3 隻並排順序 1、2、3；單邊輪流進攻，HP 歸 0 進下一場。'
+})
+
+function makeEmpty() {
+  return [null, null, null]
+}
+
+function makeSlot(fighter) {
+  return {
+    uid: `${fighter.id}-${Math.random().toString(36).slice(2, 7)}`,
+    fighter,
+    useEvoSet: false,
+    evoStage: 0,
+    lastUsedMove: '',
+    selectedMoves: [0, 1, 2, 3].filter((i) => i < fighter.moves.length),
+    evo1Moves: fighter.evolutionLine?.[0]
+      ? [0, 1, 2, 3].filter((i) => i < fighter.evolutionLine[0].moves.length)
+      : [],
+    evo2Moves: fighter.evolutionLine?.[1]
+      ? [0, 1, 2, 3].filter((i) => i < fighter.evolutionLine[1].moves.length)
+      : [],
+    hp: STANDARD_HP,
+    maxHp: STANDARD_HP,
+    ko: false,
+    effects: [],
+    result: null,
+  }
+}
+
+function slotDisplay(slot) {
+  if (!slot) return null
+  return getDisplayFighter(slot.fighter, slot.evoStage || 0)
+}
+
+function slotActiveMoves(slot) {
+  if (!slot) return []
+  const stage = slot.evoStage || 0
+  if (stage === 1 && slot.fighter.evolutionLine?.[0]) {
+    const mvs = slot.fighter.evolutionLine[0].moves
+    return slot.evo1Moves.map((i) => mvs[i]).filter(Boolean)
+  }
+  if (stage === 2 && slot.fighter.evolutionLine?.[1]) {
+    const mvs = slot.fighter.evolutionLine[1].moves
+    return slot.evo2Moves.map((i) => mvs[i]).filter(Boolean)
+  }
+  return slot.selectedMoves.map((i) => slot.fighter.moves[i]).filter(Boolean)
+}
+
+function isSlotMoveOnCooldown(slot, move) {
+  const key = getMoveCooldownKey(move)
+  return Boolean(slot && key && key === slot.lastUsedMove)
+}
+
+function allSlotMovesOnCooldown(slot) {
+  const list = slotActiveMoves(slot)
+  return list.length > 0 && list.every((mv) => isSlotMoveOnCooldown(slot, mv))
+}
+
+function skipCooldownTurn(side) {
+  if (phase.value !== 'battle' || currentTurnSide.value !== side) return
+  const slot = side === 'A' ? activeA.value : activeB.value
+  if (slot) slot.lastUsedMove = ''
+  logs.value.unshift(`R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'} 所有招式冷卻中，跳過回合`)
+  showToast('已跳過回合，下回合招式恢復使用')
+  advanceTurn(side)
+}
+
+const phase = ref('secret') // 'secret' | 'battle' | 'finished'
+const firstPlayer = ref('A') // 'A' | 'B'
+const secretSide = ref('A')
+const secretRevealed = ref(true)
+
+const rosterA = ref(makeEmpty())
+const rosterB = ref(makeEmpty())
+const leadA = ref(0)
+const leadB = ref(0)
+
+const teamA = ref([])
+const teamB = ref([])
+
+const pickerTargetIdx = ref(null)
+const zoomedMove = ref(null) // { side, move }
+const logOpen = ref(false)
+
+// Battle state
+const currentTurnSide = ref('A')
+const turnsTakenA = ref(0)
+const turnsTakenB = ref(0)
+const pendingBonusAttack = ref(false)
+const switchModalSide = ref(null)
+const boutIndex = ref(0)
+const activeIdxA = ref(0)
+const activeIdxB = ref(0)
+const roundNo = ref(1)
+const scoreA = ref(0)
+const scoreB = ref(0)
+const needSwitchSide = ref(null) // 'A' | 'B' | null
+const boutFinished = ref(false)
+const boutResultText = ref('')
+const battleWinner = ref('')
+const logs = ref([])
+
+const activeRosterRef = () => (secretSide.value === 'A' ? rosterA : rosterB)
+const activeLeadRef = () => (secretSide.value === 'A' ? leadA : leadB)
+const currentRoster = computed(() => (secretSide.value === 'A' ? rosterA.value : rosterB.value))
+const currentLead = computed(() => (secretSide.value === 'A' ? leadA.value : leadB.value))
+
+function energyDiceFor(side) {
+  const taken = side === 'A' ? turnsTakenA.value : turnsTakenB.value
+  const slot = side === 'A' ? activeA.value : activeB.value
+  const stage = slot?.evoStage || 0
+  return 3 + stage - (side === firstPlayer.value && taken === 0 ? 1 : 0)
+}
+
+function randomizeFirst() {
+  firstPlayer.value = Math.random() < 0.5 ? 'A' : 'B'
+  playClick()
+  showToast(`抽籤結果：${firstPlayer.value === 'A' ? t('trainerA') : t('trainerB')} 先攻！`)
+}
+
+function setSwitchRule(val) {
+  if (allowSwitch.value === val) return
+  allowSwitch.value = val
+  resetToSecret()
+  playClick()
+}
+
+function openPicker(idx) {
+  pickerTargetIdx.value = idx
+}
+
+function onSelectFighter(fighter) {
+  if (pickerTargetIdx.value === null) return
+  activeRosterRef().value[pickerTargetIdx.value] = makeSlot(fighter)
+  pickerTargetIdx.value = null
+  playClick()
+}
+
+function setSlotEvoSet(slot, val) {
+  if (!slot?.fighter?.canEvolve) return
+  slot.useEvoSet = val
+  if (!val) {
+    const filtered = slot.selectedMoves.filter((i) => {
+      const mv = slot.fighter.moves[i]
+      return mv && !mv.isEvolutionCard
+    })
+    slot.selectedMoves = filtered.length ? filtered : [0]
+  }
+  playClick()
+  showToast(val ? '已啟用進化套組！請同時選擇一階／完全進化的招式（各最多 4 張）' : '已關閉進化套組，僅移除「進化！」招式卡')
+}
+
+function toggleMoveCard(slot, mIdx) {
+  const mv = slot.fighter.moves[mIdx]
+  if (isEvoMoveLocked(mv, slot.useEvoSet)) {
+    showToast('請先選擇「使用進化套組」才能勾選「進化！」招式卡')
+    return
+  }
+  const exists = slot.selectedMoves.includes(mIdx)
+  if (exists && slot.selectedMoves.length <= 1) {
+    showToast('每隻寶可夢至少保留 1 張招式卡')
+    return
+  }
+  if (!exists && slot.selectedMoves.length >= 4) {
+    showToast('每隻寶可夢最多選擇 4 張招式卡')
+    return
+  }
+  slot.selectedMoves = exists
+    ? slot.selectedMoves.filter((i) => i !== mIdx)
+    : [...slot.selectedMoves, mIdx].sort((a, b) => a - b)
+}
+
+function toggleEvoMoveCard(slot, stageKey, mIdx) {
+  const arr = slot[stageKey]
+  const exists = arr.includes(mIdx)
+  if (exists && arr.length <= 1) {
+    showToast('每階段至少保留 1 張招式卡')
+    return
+  }
+  if (!exists && arr.length >= 4) {
+    showToast('每階段最多選擇 4 張招式卡')
+    return
+  }
+  slot[stageKey] = exists ? arr.filter((i) => i !== mIdx) : [...arr, mIdx].sort((a, b) => a - b)
+}
+
+function moveSlotOrder(idx, delta) {
+  const target = idx + delta
+  if (target < 0 || target >= TEAM_SIZE) return
+  const rRef = activeRosterRef()
+  const copy = [...rRef.value]
+  ;[copy[idx], copy[target]] = [copy[target], copy[idx]]
+  rRef.value = copy
+}
+
+function setLead(idx) {
+  if (!activeRosterRef().value[idx]) return
+  activeLeadRef().value = idx
+  playClick()
+}
+
+function randomFillCurrent() {
+  const pool = [...SELECTABLE_FIGHTERS].sort(() => Math.random() - 0.5)
+  activeRosterRef().value = pool.slice(0, TEAM_SIZE).map((f) => makeSlot(f))
+  activeLeadRef().value = 0
+  playClick()
+  showToast(`已為 ${secretSide.value === 'A' ? t('trainerA') : t('trainerB')} 隨機暗選 3 隻寶可夢`)
+}
+
+function confirmSecretSide() {
+  if (!activeRosterRef().value.every(Boolean)) {
+    showToast('請先選滿 3 隻寶可夢並確認招式卡')
+    return
+  }
+  if (secretSide.value === 'A') {
+    secretSide.value = 'B'
+    secretRevealed.value = false
+    showToast('玩家 A 已完成暗選！請交給玩家 B')
+    return
+  }
+  teamA.value = rosterA.value.map((s) => ({
+    ...s,
+    evoStage: 0,
+    lastUsedMove: '',
+    hp: STANDARD_HP,
+    maxHp: STANDARD_HP,
+    ko: false,
+    effects: [],
+    result: null,
+  }))
+  teamB.value = rosterB.value.map((s) => ({
+    ...s,
+    evoStage: 0,
+    lastUsedMove: '',
+    hp: STANDARD_HP,
+    maxHp: STANDARD_HP,
+    ko: false,
+    effects: [],
+    result: null,
+  }))
+  launchBattle()
+}
+
+function launchBattle() {
+  boutIndex.value = 0
+  scoreA.value = 0
+  scoreB.value = 0
+  roundNo.value = 1
+  turnsTakenA.value = 0
+  turnsTakenB.value = 0
+  currentTurnSide.value = firstPlayer.value
+  pendingBonusAttack.value = false
+  switchModalSide.value = null
+  needSwitchSide.value = null
+  boutFinished.value = false
+  boutResultText.value = ''
+  battleWinner.value = ''
+  activeIdxA.value = isGauntlet.value ? leadA.value : 0
+  activeIdxB.value = isGauntlet.value ? leadB.value : 0
+  logs.value = [
+    `開打！${firstPlayer.value === 'A' ? t('trainerA') : t('trainerB')} 先攻（先攻首回合 2 顆能量骰，後續皆為 3 顆）`,
+  ]
+  phase.value = 'battle'
+}
+
+const activeA = computed(() => teamA.value[activeIdxA.value])
+const activeB = computed(() => teamB.value[activeIdxB.value])
+const koCountA = computed(() => teamA.value.filter((s) => s?.ko).length)
+const koCountB = computed(() => teamB.value.filter((s) => s?.ko).length)
+
+const benchAliveA = computed(() =>
+  teamA.value.map((slot, idx) => ({ slot, idx })).filter(({ slot, idx }) => slot && !slot.ko && idx !== activeIdxA.value)
+)
+const benchAliveB = computed(() =>
+  teamB.value.map((slot, idx) => ({ slot, idx })).filter(({ slot, idx }) => slot && !slot.ko && idx !== activeIdxB.value)
+)
+
+function openMoveCard(side, move) {
+  if (phase.value !== 'battle' || boutFinished.value || needSwitchSide.value || currentTurnSide.value !== side) return
+  const slot = side === 'A' ? activeA.value : activeB.value
+  if (isSlotMoveOnCooldown(slot, move)) {
+    showToast(`「${move.name}」上一回合剛使用過，本回合冷卻中！`)
+    return
+  }
+  playClick()
+  zoomedMove.value = { side, move }
+}
+
+function checkKoState() {
+  const a = activeA.value
+  const b = activeB.value
+  const aDown = a.hp <= 0
+  const bDown = b.hp <= 0
+  if (!aDown && !bDown) return false
+
+  if (aDown) {
+    a.hp = 0
+    a.ko = true
+    a.effects = []
+    a.lastUsedMove = ''
+  }
+  if (bDown) {
+    b.hp = 0
+    b.ko = true
+    b.effects = []
+    b.lastUsedMove = ''
+  }
+
+  // 3on3 不可替換：單場結束進下一順序
+  if (!isGauntlet.value && !allowSwitch.value) {
+    boutFinished.value = true
+    if (aDown && bDown) {
+      boutResultText.value = `順序 ${boutIndex.value + 1}：平手`
+    } else if (aDown) {
+      scoreB.value += 1
+      boutResultText.value = `順序 ${boutIndex.value + 1}：${t('trainerB')} 獲勝！`
+    } else {
+      scoreA.value += 1
+      boutResultText.value = `順序 ${boutIndex.value + 1}：${t('trainerA')} 獲勝！`
+    }
+    logs.value.unshift(boutResultText.value)
+    return true
+  }
+
+  // 3on3 可替換 或 車輪戰（3 隻制）
+  if (koCountA.value >= TEAM_SIZE || koCountB.value >= TEAM_SIZE) {
+    phase.value = 'finished'
+    battleWinner.value =
+      koCountA.value >= TEAM_SIZE ? `${t('trainerB')} 獲勝！（打敗 3 隻）` : `${t('trainerA')} 獲勝！（打敗 3 隻）`
+    logs.value.unshift(`對戰結束：${battleWinner.value}`)
+    return true
+  }
+
+  if (aDown) {
+    needSwitchSide.value = 'A'
+    logs.value.unshift(`${t('trainerA')} 的 ${pickText(slotDisplay(a).name)} 歸零！請選擇下一隻上場寶可夢。`)
+  } else if (bDown) {
+    needSwitchSide.value = 'B'
+    logs.value.unshift(`${t('trainerB')} 的 ${pickText(slotDisplay(b).name)} 歸零！請選擇下一隻上場寶可夢。`)
+  }
+  return true
+}
+
+function advanceTurn(actingSide) {
+  if (actingSide === 'A') turnsTakenA.value += 1
+  else turnsTakenB.value += 1
+  pendingBonusAttack.value = false
+  currentTurnSide.value = actingSide === 'A' ? 'B' : 'A'
+  if (currentTurnSide.value === firstPlayer.value) roundNo.value += 1
+}
+
+function handleMoveFail() {
+  const { side, move } = zoomedMove.value
+  zoomedMove.value = null
+  const slot = side === 'A' ? activeA.value : activeB.value
+  if (slot) slot.lastUsedMove = ''
+  logs.value.unshift(`R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'}「${move.name}」能量不夠，招式失敗！`)
+  showToast('能量不夠，招式失敗！回合結束')
+  advanceTurn(side)
+}
+
+function handleEvolveSuccess(payload) {
+  const { side, move } = zoomedMove.value || {}
+  zoomedMove.value = null
+  if (!side) return
+  const slot = side === 'A' ? activeA.value : activeB.value
+  if (!slot) return
+  const nextEv = getNextStageInfo(slot.fighter, slot.evoStage || 0)
+  if (!nextEv) return
+  const nextName = getNextStageName(slot.fighter, slot.evoStage || 0, pickText)
+  slot.evoStage = (slot.evoStage || 0) + 1
+  slot.maxHp = nextEv.maxHp
+  slot.hp = Math.min(nextEv.maxHp, slot.hp + 30)
+  slot.lastUsedMove = getMoveCooldownKey(move)
+
+  playEvolve()
+  const orientLabel = payload?.orient?.label || '未指定'
+  if (payload?.extraTurn) {
+    if (side === 'A') turnsTakenA.value += 1
+    else turnsTakenB.value += 1
+    logs.value.unshift(
+      `R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'} 進化成功成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 ${nextEv.diceCount} 顆），並擲出【${orientLabel}】→ 再進行一個回合！`
+    )
+    showToast(`進化成功！${nextName}（擲出站立，再行動一回合！）`)
+    return
+  }
+
+  logs.value.unshift(
+    `R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'} 進化成功！成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 ${nextEv.diceCount} 顆，擲出【${orientLabel}】結束回合）`
+  )
+  showToast(`進化成功！${nextName}（HP +30、能量骰 +1）`)
+  advanceTurn(side)
+}
+
+function handleOrientationSelect(orient) {
+  const { side, move } = zoomedMove.value
+  zoomedMove.value = null
+  playRoll()
+
+  const isA = side === 'A'
+  const atk = isA ? activeA.value : activeB.value
+  if (atk) atk.lastUsedMove = getMoveCooldownKey(move)
+
+  if (move.isEvolutionCard) {
+    if (isEvoFailureExtraTurn(move, orient.key)) {
+      if (isA) turnsTakenA.value += 1
+      else turnsTakenB.value += 1
+      logs.value.unshift(
+        `R${roundNo.value}｜${isA ? '玩家 A' : '玩家 B'}「進化！」未擲出進化符號，但擲出【${orient.label}】→ 再進行一個回合！`
+      )
+      showToast('進化失敗，但擲出站立！可再進行一回合')
+      return
+    }
+    logs.value.unshift(
+      `R${roundNo.value}｜${isA ? '玩家 A' : '玩家 B'}「進化！」未擲出進化符號，擲出【${orient.label}】→ 進化失敗（結束回合）`
+    )
+    showToast('進化失敗，回合結束')
+    advanceTurn(side)
+    return
+  }
+
+  const def = isA ? activeB.value : activeA.value
+  const atkDisplay = slotDisplay(atk)
+  const defDisplay = slotDisplay(def)
+  const res = resolveMoveOutcome(move, orient.key, move.type || atkDisplay.type, defDisplay.weakness)
+
+  const blocked = def.effects.includes('invincible')
+  const finalDmg = blocked ? 0 : res.damage
+  def.hp = Math.max(0, def.hp - finalDmg)
+  if (res.heal > 0) atk.hp = Math.min(atk.maxHp, atk.hp + res.heal)
+  if (res.selfDamage > 0) atk.hp = Math.max(0, atk.hp - res.selfDamage)
+  res.effectsToAdd.forEach((ef) => {
+    if (!atk.effects.includes(ef)) atk.effects.push(ef)
+  })
+
+  logs.value.unshift(
+    `R${roundNo.value}｜${isA ? '玩家 A' : '玩家 B'}「${move.name}」【${orient.label}】→ ${finalDmg} 傷${blocked ? '（無敵擋下）' : ''}${res.bonusLabel ? `（${res.bonusLabel}）` : ''}${res.heal ? `、回復 ${res.heal}` : ''}`
+  )
+
+  const hadKo = checkKoState()
+  if (phase.value === 'battle' && !hadKo) {
+    advanceTurn(side)
+  } else if (phase.value === 'battle' && hadKo) {
+    // 換人後輪到下一方
+    advanceTurn(side)
+  }
+}
+
+function chooseKoReplacement(side, idx) {
+  const slot = (side === 'A' ? teamA : teamB).value[idx]
+  if (!slot || slot.ko) return
+  if (side === 'A') activeIdxA.value = idx
+  else activeIdxB.value = idx
+  needSwitchSide.value = null
+  playClick()
+  logs.value.unshift(`${side === 'A' ? '玩家 A' : '玩家 B'} 派出 ${pickText(slotDisplay(slot).name)} 上場！`)
+}
+
+function doVoluntarySwitch(side, nextIdx) {
+  const isA = side === 'A'
+  const outSlot = isA ? activeA.value : activeB.value
+  const team = isA ? teamA.value : teamB.value
+  const inSlot = team[nextIdx]
+  if (!inSlot || inSlot.ko) return
+
+  outSlot.effects = []
+  outSlot.lastUsedMove = ''
+  if (isA) activeIdxA.value = nextIdx
+  else activeIdxB.value = nextIdx
+  switchModalSide.value = null
+
+  playRoll()
+  const stand = Math.random() < 0.5
+  if (stand) {
+    pendingBonusAttack.value = true
+    logs.value.unshift(`${isA ? '玩家 A' : '玩家 B'} 替換 ${pickText(slotDisplay(inSlot).name)}，擲出「站立」→ 可馬上攻擊！`)
+    showToast('擲出「站立」！可馬上攻擊')
+  } else {
+    logs.value.unshift(`${isA ? '玩家 A' : '玩家 B'} 替換 ${pickText(slotDisplay(inSlot).name)}，未站立 → 回合結束！`)
+    showToast('未擲出站立，回合結束')
+    advanceTurn(side)
+  }
+}
+
+function nextBout3on3() {
+  if (boutIndex.value >= 2) {
+    phase.value = 'finished'
+    battleWinner.value =
+      scoreA.value === scoreB.value
+        ? `3on3 平手（${scoreA.value}:${scoreB.value}）`
+        : scoreA.value > scoreB.value
+          ? `玩家 A 獲勝（${scoreA.value}:${scoreB.value}）`
+          : `玩家 B 獲勝（${scoreB.value}:${scoreA.value}）`
+    return
+  }
+  boutIndex.value += 1
+  activeIdxA.value = boutIndex.value
+  activeIdxB.value = boutIndex.value
+  boutFinished.value = false
+  currentTurnSide.value = firstPlayer.value
+  logs.value.unshift(
+    `進入順序 ${boutIndex.value + 1}：${pickText(slotDisplay(activeA.value).name)} VS ${pickText(slotDisplay(activeB.value).name)}`
+  )
+}
+
+function adjustHp(side, delta) {
+  const slot = side === 'A' ? activeA.value : activeB.value
+  slot.hp = Math.max(0, Math.min(slot.maxHp, slot.hp + delta))
+  checkKoState()
+}
+
+function resetToSecret() {
+  rosterA.value = makeEmpty()
+  rosterB.value = makeEmpty()
+  leadA.value = 0
+  leadB.value = 0
+  secretSide.value = 'A'
+  secretRevealed.value = true
+  needSwitchSide.value = null
+  boutFinished.value = false
+  switchModalSide.value = null
+  zoomedMove.value = null
+  phase.value = 'secret'
+}
+</script>
+
+<template>
+  <main class="view-shell" :class="{ 'tabletop-shell': phase !== 'secret' }">
+    <!-- 暗選階段 -->
+    <template v-if="phase === 'secret'">
+      <ViewHeader :title="modeTitle" :subtitle="modeSubtitle">
+        <template #actions>
+          <button type="button" class="btn btn-secondary" @click="navigate('duel')">
+            ← {{ t('duelBackToHub') }}
+          </button>
+        </template>
+      </ViewHeader>
+
+      <div class="panel setup-toolbar">
+        <div class="rule-row">
+          <span class="pill pill-dark mono">HP 固定 120</span>
+          <span class="toolbar-lbl">先攻：</span>
+          <div class="segmented">
+            <button type="button" :class="{ active: firstPlayer === 'A' }" @click="firstPlayer = 'A'">
+              玩家 A 先攻
+            </button>
+            <button type="button" :class="{ active: firstPlayer === 'B' }" @click="firstPlayer = 'B'">
+              玩家 B 先攻
+            </button>
+          </div>
+          <button type="button" class="mini-btn" @click="randomizeFirst">隨機</button>
+
+          <template v-if="!isGauntlet">
+            <span class="toolbar-lbl">替換：</span>
+            <div class="segmented">
+              <button type="button" :class="{ active: allowSwitch }" @click="setSwitchRule(true)">可替換</button>
+              <button type="button" :class="{ active: !allowSwitch }" @click="setSwitchRule(false)">不可替換</button>
+            </div>
+          </template>
+        </div>
+
+        <button type="button" class="btn btn-secondary" @click="randomFillCurrent">隨機暗選 3 隻</button>
+      </div>
+
+      <section class="panel secret-card">
+        <div class="secret-head">
+          <div>
+            <h2>暗選 3 隻寶可夢（目前輪到：{{ secretSide === 'A' ? t('trainerA') : t('trainerB') }}）</h2>
+            <p class="secret-sub">
+              <template v-if="isGauntlet">秘密選出 3 隻並指定 1 隻「首發」。</template>
+              <template v-else-if="allowSwitch">秘密選出 3 隻，第 1 欄自動作為首發。</template>
+              <template v-else>秘密選出 3 隻並排列順序 1、2、3。</template>
+            </p>
+          </div>
+          <button type="button" class="btn btn-secondary" @click="secretRevealed = !secretRevealed">
+            {{ secretRevealed ? '隱藏畫面交給對方' : '顯示選擇畫面' }}
+          </button>
+        </div>
+
+        <div v-if="!secretRevealed" class="secret-cover">
+          <p><strong>玩家 A 已完成暗選！</strong>請將螢幕交給 <strong>玩家 B</strong> 後點擊顯示。</p>
+          <button type="button" class="btn btn-lime" @click="secretRevealed = true">我是玩家 B，開始暗選</button>
+        </div>
+
+        <template v-else>
+          <div class="slots-grid-3">
+            <article v-for="(slot, idx) in currentRoster" :key="idx" class="slot-card">
+              <div class="slot-top">
+                <span v-if="!isGauntlet && !allowSwitch" class="order-badge mono">順序 {{ idx + 1 }}</span>
+                <button
+                  v-else-if="isGauntlet && slot"
+                  type="button"
+                  class="pill lead-btn"
+                  :class="currentLead === idx ? 'pill-lime' : 'pill-soft'"
+                  @click="setLead(idx)"
+                >
+                  {{ currentLead === idx ? '★ 首發' : '設為首發' }}
+                </button>
+                <span v-else class="order-badge mono">{{ idx === 0 ? '首發' : `候補 ${idx}` }}</span>
+
+                <div v-if="!isGauntlet && !allowSwitch" class="order-arrows">
+                  <button type="button" :disabled="idx === 0" @click="moveSlotOrder(idx, -1)">▲</button>
+                  <button type="button" :disabled="idx === 2" @click="moveSlotOrder(idx, 1)">▼</button>
+                </div>
+              </div>
+
+              <button v-if="!slot" type="button" class="empty-pick" @click="openPicker(idx)">+ 暗選寶可夢 {{ idx + 1 }}</button>
+              <div v-else class="filled-slot">
+                <div class="filled-head">
+                  <FighterFigure :fighter="slot.fighter" :size="52" />
+                  <div class="filled-meta">
+                    <div class="code-sm mono">{{ slot.fighter.code }}</div>
+                    <div class="filled-name">{{ pickText(slot.fighter.name) }}</div>
+                    <div class="badge-row">
+                      <TypeBadge :type-id="slot.fighter.type" compact />
+                      <span class="hp-sm">弱</span>
+                      <TypeBadge :type-id="slot.fighter.weakness" compact />
+                    </div>
+                  </div>
+                  <button type="button" class="mini-btn" @click="openPicker(idx)">更換</button>
+                </div>
+                <div v-if="slot.fighter.canEvolve" class="evo-toggle-box">
+                  <div class="evo-toggle-copy">
+                    <strong>進化套組</strong>
+                    <small>只有「進化！」需開啟才能勾選</small>
+                  </div>
+                  <div class="segmented mini-seg">
+                    <button type="button" :class="{ active: !slot.useEvoSet }" @click="setSlotEvoSet(slot, false)">
+                      不用
+                    </button>
+                    <button type="button" :class="{ active: slot.useEvoSet }" @click="setSlotEvoSet(slot, true)">
+                      使用
+                    </button>
+                  </div>
+                </div>
+                <div class="sub-cfg">
+                  <div class="cfg-lbl">基礎招式卡（{{ slot.selectedMoves.length }} / 4）：</div>
+                  <div class="move-chips">
+                    <button
+                      v-for="(mv, mIdx) in slot.fighter.moves"
+                      :key="mv.code || mv.name"
+                      type="button"
+                      class="move-chip"
+                      :class="{
+                        active: slot.selectedMoves.includes(mIdx),
+                        'is-evo-card': mv.isEvolutionCard,
+                        'is-locked': isEvoMoveLocked(mv, slot.useEvoSet),
+                      }"
+                      @click="toggleMoveCard(slot, mIdx)"
+                    >
+                      {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                      <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[0]" class="sub-cfg evo-stage-box">
+                  <div class="cfg-lbl">
+                    一階「{{ slot.fighter.evolutionLine[0].name }}」（{{ slot.evo1Moves.length }} / 4）：
+                  </div>
+                  <div class="move-chips">
+                    <button
+                      v-for="(mv, mIdx) in slot.fighter.evolutionLine[0].moves"
+                      :key="mv.code || mv.name"
+                      type="button"
+                      class="move-chip"
+                      :class="{ active: slot.evo1Moves.includes(mIdx), 'is-evo-card': mv.isEvolutionCard }"
+                      @click="toggleEvoMoveCard(slot, 'evo1Moves', mIdx)"
+                    >
+                      {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                      <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[1]" class="sub-cfg evo-stage-box">
+                  <div class="cfg-lbl">
+                    完全「{{ slot.fighter.evolutionLine[1].name }}」（{{ slot.evo2Moves.length }} / 4）：
+                  </div>
+                  <div class="move-chips">
+                    <button
+                      v-for="(mv, mIdx) in slot.fighter.evolutionLine[1].moves"
+                      :key="mv.code || mv.name"
+                      type="button"
+                      class="move-chip"
+                      :class="{ active: slot.evo2Moves.includes(mIdx) }"
+                      @click="toggleEvoMoveCard(slot, 'evo2Moves', mIdx)"
+                    >
+                      {{ mv.name }} <span class="mono">{{ mv.damage }}</span>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <div class="secret-footer">
+            <button type="button" class="btn btn-lime" @click="confirmSecretSide">
+              {{ secretSide === 'A' ? '確認暗選，交給玩家 B →' : '雙方完成暗選，開打！' }}
+            </button>
+          </div>
+        </template>
+      </section>
+    </template>
+
+    <!-- 上下反向面對面對戰階段 -->
+    <template v-else>
+      <div class="tabletop-layout">
+        <!-- 上方：玩家 B（旋轉 180°） -->
+        <section
+          class="panel player-half side-b is-flipped"
+          :class="{ 'is-active': currentTurnSide === 'B' && phase === 'battle' }"
+        >
+          <div class="half-head">
+            <span class="p-name">{{ t('trainerB') }}</span>
+            <span v-if="activeB?.evoStage > 0" class="pill pill-evo">{{ getStageLabel(activeB.evoStage) }}</span>
+            <span v-else-if="activeB?.useEvoSet" class="pill pill-evo-soft">進化套組</span>
+            <span class="pill" :class="energyDiceFor('B') === 2 ? 'pill-warn' : 'pill-soft'">
+              能量骰 {{ energyDiceFor('B') }} 顆
+            </span>
+            <span v-if="currentTurnSide === 'B' && phase === 'battle'" class="pill pill-lime">
+              {{ pendingBonusAttack ? '站立！攻擊' : '你的回合' }}
+            </span>
+          </div>
+
+          <div class="mini-strip">
+            <div
+              v-for="(s, idx) in teamB"
+              :key="s.uid"
+              class="mini-unit"
+              :class="{ current: idx === activeIdxB, ko: s.ko }"
+            >
+              <FighterFigure :fighter="slotDisplay(s)" :size="24" />
+              <span class="mono">{{ s.ko ? 'KO' : s.hp }}</span>
+            </div>
+          </div>
+
+          <div v-if="activeB" class="half-core">
+            <FighterFigure :fighter="slotDisplay(activeB)" :size="72" />
+            <div class="half-meta">
+              <h3>{{ pickText(slotDisplay(activeB).name) }}</h3>
+              <div class="badge-row">
+                <TypeBadge :type-id="slotDisplay(activeB).type" compact />
+                <span class="code-sm">弱</span>
+                <TypeBadge :type-id="slotDisplay(activeB).weakness" compact />
+                <span v-for="ef in activeB.effects" :key="ef" class="pill pill-info">{{ EFFECT_LABELS[ef] }}</span>
+              </div>
+              <div class="hp-bar-track"><div class="hp-bar-fill b" :style="{ width: `${(activeB.hp / activeB.maxHp) * 100}%` }" /></div>
+              <div class="hp-row">
+                <strong class="mono">{{ activeB.hp }} / {{ activeB.maxHp }}</strong>
+                <div class="mini-hp">
+                  <button type="button" @click="adjustHp('B', -10)">-10</button>
+                  <button type="button" @click="adjustHp('B', 10)" class="plus">+10</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="needSwitchSide === 'B'" class="inline-switch">
+            <span class="sw-lbl">選擇下一隻上場：</span>
+            <button
+              v-for="item in benchAliveB"
+              :key="item.slot.uid"
+              type="button"
+              class="bench-mini"
+              @click="chooseKoReplacement('B', item.idx)"
+            >
+              <FighterFigure :fighter="slotDisplay(item.slot)" :size="30" />
+              <span>{{ pickText(slotDisplay(item.slot).name) }}</span>
+            </button>
+          </div>
+
+          <div v-else-if="switchModalSide === 'B'" class="inline-switch">
+            <span class="sw-lbl">主動替換（擲站立骰）：</span>
+            <button
+              v-for="item in benchAliveB"
+              :key="item.slot.uid"
+              type="button"
+              class="bench-mini"
+              @click="doVoluntarySwitch('B', item.idx)"
+            >
+              <FighterFigure :fighter="slotDisplay(item.slot)" :size="30" />
+              <span>{{ pickText(slotDisplay(item.slot).name) }}</span>
+            </button>
+            <button type="button" class="mini-btn" @click="switchModalSide = null">取消</button>
+          </div>
+
+          <div v-else-if="activeB" class="moves-grid">
+            <button
+              v-for="mv in slotActiveMoves(activeB)"
+              :key="mv.code || mv.name"
+              type="button"
+              class="move-btn"
+              :class="{ 'is-evo-btn': mv.isEvolutionCard, 'is-cooldown': isSlotMoveOnCooldown(activeB, mv) }"
+              :disabled="currentTurnSide !== 'B' || phase !== 'battle' || boutFinished || !!needSwitchSide || isSlotMoveOnCooldown(activeB, mv)"
+              @click="openMoveCard('B', mv)"
+            >
+              <span class="mv-name">{{ mv.isEvolutionCard ? `✨ ${mv.name}` : mv.name }}</span>
+              <span v-if="isSlotMoveOnCooldown(activeB, mv)" class="cd-tag">冷卻中</span>
+              <span v-else class="mono mv-dmg">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
+            </button>
+          </div>
+          <button
+            v-if="currentTurnSide === 'B' && phase === 'battle' && !boutFinished && !needSwitchSide && allSlotMovesOnCooldown(activeB)"
+            type="button"
+            class="mini-btn cd-skip-btn"
+            @click="skipCooldownTurn('B')"
+          >
+            所有招式冷卻中，跳過回合
+          </button>
+
+          <button
+            v-if="isLeagueSwitch && currentTurnSide === 'B' && phase === 'battle' && !needSwitchSide && !pendingBonusAttack && benchAliveB.length && !switchModalSide"
+            type="button"
+            class="mini-btn switch-btn"
+            @click="switchModalSide = 'B'"
+          >
+            替換角色（擲站立骰）
+          </button>
+        </section>
+
+        <!-- 中央狀態條 -->
+        <div class="mid-bar">
+          <span class="pill pill-dark mono">
+            <template v-if="isGauntlet">R{{ roundNo }} · KO {{ koCountB }}/{{ koCountA }}</template>
+            <template v-else-if="allowSwitch">R{{ roundNo }} · KO {{ koCountB }}/{{ koCountA }}</template>
+            <template v-else>第 {{ boutIndex + 1 }}/3 戰 · {{ scoreA }}:{{ scoreB }}</template>
+          </span>
+
+          <button v-if="boutFinished" type="button" class="btn btn-lime btn-sm" @click="nextBout3on3">
+            {{ boutIndex < 2 ? `下一場（順序 ${boutIndex + 2}）` : '查看結果' }}
+          </button>
+          <span v-else-if="phase === 'finished'" class="pill pill-lime">{{ battleWinner }}</span>
+
+          <div class="mid-btns">
+            <button type="button" class="mini-btn" @click="logOpen = true">紀錄</button>
+            <button type="button" class="mini-btn" @click="resetToSecret">重來</button>
+          </div>
+        </div>
+
+        <!-- 下方：玩家 A（正向 0°） -->
+        <section
+          class="panel player-half side-a"
+          :class="{ 'is-active': currentTurnSide === 'A' && phase === 'battle' }"
+        >
+          <div class="half-head">
+            <span class="p-name">{{ t('trainerA') }}</span>
+            <span v-if="activeA?.evoStage > 0" class="pill pill-evo">{{ getStageLabel(activeA.evoStage) }}</span>
+            <span v-else-if="activeA?.useEvoSet" class="pill pill-evo-soft">進化套組</span>
+            <span class="pill" :class="energyDiceFor('A') === 2 ? 'pill-warn' : 'pill-soft'">
+              能量骰 {{ energyDiceFor('A') }} 顆
+            </span>
+            <span v-if="currentTurnSide === 'A' && phase === 'battle'" class="pill pill-lime">
+              {{ pendingBonusAttack ? '站立！攻擊' : '你的回合' }}
+            </span>
+          </div>
+
+          <div class="mini-strip">
+            <div
+              v-for="(s, idx) in teamA"
+              :key="s.uid"
+              class="mini-unit"
+              :class="{ current: idx === activeIdxA, ko: s.ko }"
+            >
+              <FighterFigure :fighter="slotDisplay(s)" :size="24" />
+              <span class="mono">{{ s.ko ? 'KO' : s.hp }}</span>
+            </div>
+          </div>
+
+          <div v-if="activeA" class="half-core">
+            <FighterFigure :fighter="slotDisplay(activeA)" :size="72" />
+            <div class="half-meta">
+              <h3>{{ pickText(slotDisplay(activeA).name) }}</h3>
+              <div class="badge-row">
+                <TypeBadge :type-id="slotDisplay(activeA).type" compact />
+                <span class="code-sm">弱</span>
+                <TypeBadge :type-id="slotDisplay(activeA).weakness" compact />
+                <span v-for="ef in activeA.effects" :key="ef" class="pill pill-info">{{ EFFECT_LABELS[ef] }}</span>
+              </div>
+              <div class="hp-bar-track"><div class="hp-bar-fill a" :style="{ width: `${(activeA.hp / activeA.maxHp) * 100}%` }" /></div>
+              <div class="hp-row">
+                <strong class="mono">{{ activeA.hp }} / {{ activeA.maxHp }}</strong>
+                <div class="mini-hp">
+                  <button type="button" @click="adjustHp('A', -10)">-10</button>
+                  <button type="button" @click="adjustHp('A', 10)" class="plus">+10</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div v-if="needSwitchSide === 'A'" class="inline-switch">
+            <span class="sw-lbl">選擇下一隻上場：</span>
+            <button
+              v-for="item in benchAliveA"
+              :key="item.slot.uid"
+              type="button"
+              class="bench-mini"
+              @click="chooseKoReplacement('A', item.idx)"
+            >
+              <FighterFigure :fighter="slotDisplay(item.slot)" :size="30" />
+              <span>{{ pickText(slotDisplay(item.slot).name) }}</span>
+            </button>
+          </div>
+
+          <div v-else-if="switchModalSide === 'A'" class="inline-switch">
+            <span class="sw-lbl">主動替換（擲站立骰）：</span>
+            <button
+              v-for="item in benchAliveA"
+              :key="item.slot.uid"
+              type="button"
+              class="bench-mini"
+              @click="doVoluntarySwitch('A', item.idx)"
+            >
+              <FighterFigure :fighter="slotDisplay(item.slot)" :size="30" />
+              <span>{{ pickText(slotDisplay(item.slot).name) }}</span>
+            </button>
+            <button type="button" class="mini-btn" @click="switchModalSide = null">取消</button>
+          </div>
+
+          <div v-else-if="activeA" class="moves-grid">
+            <button
+              v-for="mv in slotActiveMoves(activeA)"
+              :key="mv.code || mv.name"
+              type="button"
+              class="move-btn"
+              :class="{ 'is-evo-btn': mv.isEvolutionCard, 'is-cooldown': isSlotMoveOnCooldown(activeA, mv) }"
+              :disabled="currentTurnSide !== 'A' || phase !== 'battle' || boutFinished || !!needSwitchSide || isSlotMoveOnCooldown(activeA, mv)"
+              @click="openMoveCard('A', mv)"
+            >
+              <span class="mv-name">{{ mv.isEvolutionCard ? `✨ ${mv.name}` : mv.name }}</span>
+              <span v-if="isSlotMoveOnCooldown(activeA, mv)" class="cd-tag">冷卻中</span>
+              <span v-else class="mono mv-dmg">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
+            </button>
+          </div>
+          <button
+            v-if="currentTurnSide === 'A' && phase === 'battle' && !boutFinished && !needSwitchSide && allSlotMovesOnCooldown(activeA)"
+            type="button"
+            class="mini-btn cd-skip-btn"
+            @click="skipCooldownTurn('A')"
+          >
+            所有招式冷卻中，跳過回合
+          </button>
+
+          <button
+            v-if="isLeagueSwitch && currentTurnSide === 'A' && phase === 'battle' && !needSwitchSide && !pendingBonusAttack && benchAliveA.length && !switchModalSide"
+            type="button"
+            class="mini-btn switch-btn"
+            @click="switchModalSide = 'A'"
+          >
+            替換角色（擲站立骰）
+          </button>
+        </section>
+      </div>
+
+      <div v-if="logOpen" class="modal-backdrop" @click.self="logOpen = false">
+        <div class="modal-card log-modal">
+          <h3>對戰紀錄</h3>
+          <div v-for="(line, i) in logs" :key="i" class="log-row">{{ line }}</div>
+          <button type="button" class="btn btn-primary" @click="logOpen = false">{{ t('close') }}</button>
+        </div>
+      </div>
+    </template>
+
+    <FighterPickerModal
+      :open="pickerTargetIdx !== null"
+      :title="`暗選寶可夢（${secretSide === 'A' ? t('trainerA') : t('trainerB')} · 槽位 ${(pickerTargetIdx ?? 0) + 1}）`"
+      @close="pickerTargetIdx = null"
+      @select="onSelectFighter"
+    />
+
+    <MoveCardModal
+      :open="!!zoomedMove"
+      :move="zoomedMove?.move"
+      :fighter="zoomedMove?.side === 'A' ? slotDisplay(activeA) : slotDisplay(activeB)"
+      :rotated="zoomedMove?.side === 'B'"
+      :next-stage-name="zoomedMove ? getNextStageName((zoomedMove.side === 'A' ? activeA : activeB)?.fighter, (zoomedMove.side === 'A' ? activeA : activeB)?.evoStage || 0, pickText) : ''"
+      @fail="handleMoveFail"
+      @evolve-success="handleEvolveSuccess"
+      @select-orientation="handleOrientationSelect"
+      @cancel="zoomedMove = null"
+    />
+  </main>
+</template>
+
+<style scoped>
+.setup-toolbar {
+  padding: 12px 16px;
+  margin-bottom: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.rule-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.toolbar-lbl {
+  font-size: 13px;
+  font-weight: 800;
+}
+.secret-card {
+  padding: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.secret-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.secret-head h2 {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 900;
+}
+.secret-sub {
+  margin: 4px 0 0;
+  font-size: 12.5px;
+  color: var(--sub);
+}
+.secret-cover {
+  padding: 46px 18px;
+  text-align: center;
+  background: var(--bg);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+}
+.slots-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+.slot-card {
+  background: var(--bg);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.slot-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.order-badge {
+  background: var(--ink-strong);
+  color: #fff;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+}
+.lead-btn {
+  font-size: 11px;
+}
+.order-arrows button {
+  width: 24px;
+  height: 22px;
+  border-radius: 6px;
+  background: var(--line);
+  font-size: 10px;
+  margin-left: 3px;
+}
+.empty-pick {
+  padding: 26px 8px;
+  border: 1.5px dashed var(--line-strong);
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--sub);
+}
+.filled-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.filled-meta {
+  flex: 1;
+  min-width: 0;
+}
+.code-sm {
+  font-size: 10px;
+  color: var(--sub);
+  font-weight: 800;
+}
+.filled-name {
+  font-size: 14px;
+  font-weight: 900;
+}
+.badge-row {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.hp-sm {
+  font-size: 10px;
+  color: var(--sub);
+  font-weight: 800;
+}
+.mini-btn {
+  padding: 5px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  background: rgba(236, 234, 227, 0.96);
+}
+.move-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+.move-chip {
+  padding: 3px 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  color: var(--sub);
+}
+.move-chip.active {
+  background: var(--accent);
+  border-color: #7ea813;
+  color: var(--ink-strong);
+}
+.secret-footer {
+  display: flex;
+  justify-content: center;
+}
+
+/* 上下反向面對面對戰 */
+.tabletop-shell {
+  padding-top: 60px;
+  padding-bottom: 44px;
+  max-width: 720px;
+}
+.tabletop-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.player-half {
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.player-half.is-flipped {
+  transform: rotate(180deg);
+}
+.player-half.side-a {
+  background: linear-gradient(180deg, rgba(255, 194, 227, 0.45) 0%, rgba(255, 255, 255, 0.94) 48%);
+}
+.player-half.side-b {
+  background: linear-gradient(180deg, rgba(169, 216, 245, 0.48) 0%, rgba(255, 255, 255, 0.94) 48%);
+}
+.player-half.is-active {
+  box-shadow: 0 0 0 3px var(--lime), 0 10px 24px rgba(24, 42, 64, 0.2);
+}
+.half-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.p-name {
+  font-size: 14px;
+  font-weight: 900;
+  margin-right: auto;
+}
+.mini-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.mini-unit {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 8px;
+  padding: 3px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 800;
+}
+.mini-unit.current {
+  background: var(--accent);
+  border-color: var(--ink-strong);
+}
+.mini-unit.ko {
+  opacity: 0.4;
+  text-decoration: line-through;
+}
+.half-core {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.half-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.half-meta h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 900;
+}
+.hp-bar-track {
+  height: 11px;
+  background: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+}
+.hp-bar-fill {
+  height: 100%;
+  transition: width 0.2s ease;
+}
+.hp-bar-fill.a {
+  background: #e86ca5;
+}
+.hp-bar-fill.b {
+  background: #4ca3dd;
+}
+.hp-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13.5px;
+}
+.mini-hp {
+  display: flex;
+  gap: 5px;
+}
+.mini-hp button {
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #ffe5e5;
+  color: #9e2a2a;
+  font-size: 11px;
+  font-weight: 800;
+}
+.mini-hp button.plus {
+  background: #e7f6ec;
+  color: #1c6b39;
+}
+.moves-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+.move-btn {
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1.5px solid var(--line-strong);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 12.5px;
+  font-weight: 800;
+}
+.move-btn:hover:not(:disabled) {
+  border-color: var(--ink-strong);
+  background: var(--accent);
+}
+.mv-dmg {
+  color: #c62828;
+  font-weight: 900;
+}
+.switch-btn {
+  align-self: center;
+  width: 100%;
+}
+.inline-switch {
+  background: #fff8db;
+  border: 1.5px solid #e0c154;
+  border-radius: 10px;
+  padding: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.sw-lbl {
+  font-size: 12px;
+  font-weight: 800;
+}
+.bench-mini {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: #fff;
+  border: 1px solid var(--line-strong);
+  font-size: 12px;
+  font-weight: 800;
+}
+.mid-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.mid-btns {
+  display: flex;
+  gap: 6px;
+}
+.btn-sm {
+  padding: 6px 12px;
+  font-size: 12.5px;
+}
+.log-modal {
+  padding: 20px;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.log-modal h3 {
+  margin: 0;
+}
+.log-row {
+  font-size: 12.5px;
+  padding: 5px 0;
+  border-bottom: 1px solid var(--line);
+}
+.evo-toggle-box {
+  background: linear-gradient(135deg, #f6efff 0%, #fffbe8 100%);
+  border: 1.5px solid #9a6cd4;
+  border-radius: 10px;
+  padding: 7px 9px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+.evo-toggle-copy {
+  display: flex;
+  flex-direction: column;
+  font-size: 11.5px;
+  color: #3d2163;
+}
+.evo-toggle-copy small {
+  font-size: 10px;
+  color: #5c3a85;
+}
+.mini-seg button {
+  padding: 3px 8px;
+  font-size: 11px;
+}
+.move-chip.is-evo-card {
+  border-color: #6b33a8;
+  background: #f8f2ff;
+}
+.move-chip.is-evo-card.active {
+  background: linear-gradient(135deg, #d9b8ff 0%, #e7ff99 100%);
+  border-color: #4a1f80;
+}
+.move-chip.is-locked {
+  opacity: 0.48;
+  cursor: not-allowed;
+  background: #f0eee8;
+}
+.pill-evo {
+  background: #6b33a8;
+  color: #fff;
+}
+.pill-evo-soft {
+  background: #efe3ff;
+  color: #52238c;
+}
+.move-btn.is-evo-btn {
+  border-color: #6b33a8;
+  background: linear-gradient(135deg, #fffbe8 0%, #efe3ff 100%);
+}
+.move-btn.is-evo-btn .mv-dmg {
+  color: #6b33a8;
+}
+.move-btn.is-cooldown {
+  opacity: 0.55;
+  background: #ecebe4;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.cd-tag {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #8c2f2f;
+  background: #ffe1e1;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.cd-skip-btn {
+  width: 100%;
+  background: #ffe9c7;
+  color: #7c4400;
+}
+.sub-cfg {
+  margin-top: 6px;
+}
+.evo-stage-box {
+  background: #f4ecff;
+  border: 1.5px solid #c9afea;
+  border-radius: 10px;
+  padding: 7px;
+}
+.evo-stage-box .cfg-lbl {
+  color: #4f2087;
+  font-size: 11px;
+  font-weight: 800;
+  margin-bottom: 4px;
+}
+
+@media (max-width: 900px) {
+  .slots-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+</style>
