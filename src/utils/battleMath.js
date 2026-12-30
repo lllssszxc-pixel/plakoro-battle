@@ -31,13 +31,15 @@ export function resolveMoveOutcome(move, orientKey, attackerType, defenderWeakne
     bonusLabel = '弱點 +20'
   }
 
+  const sealMove = effectText.includes('封鎖') && effectText.includes('招式')
+
   if (effectText.includes('無敵') || effectText.includes('不會受到傷害') || effectText.includes('免受')) {
     effectsToAdd.push('invincible')
   }
   if (effectText.includes('減傷') || effectText.includes('減少') || effectText.includes('屏障')) {
     effectsToAdd.push('shield')
   }
-  if (effectText.includes('封鎖') || effectText.includes('不能擲') || effectText.includes('-1') || effectText.includes('-2')) {
+  if (!sealMove && (effectText.includes('封鎖') || effectText.includes('不能擲') || effectText.includes('-1') || effectText.includes('-2'))) {
     effectsToAdd.push('disrupt')
   }
 
@@ -47,6 +49,7 @@ export function resolveMoveOutcome(move, orientKey, attackerType, defenderWeakne
     selfDamage,
     bonusLabel,
     effectText,
+    sealMove,
     effectsToAdd,
   }
 }

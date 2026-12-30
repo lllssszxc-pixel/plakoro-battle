@@ -20,6 +20,7 @@ import FighterFigure from '../components/FighterFigure.vue'
 import TypeBadge from '../components/TypeBadge.vue'
 import FighterPickerModal from '../components/FighterPickerModal.vue'
 import MoveCardModal from '../components/MoveCardModal.vue'
+import SealMoveModal from '../components/SealMoveModal.vue'
 
 const SELECTABLE_FIGHTERS = FIGHTERS.filter((f) => f.series !== 'evolution')
 
@@ -61,13 +62,15 @@ function makeEmpty() {
   return [null, null, null]
 }
 
-function makeSlot(fighter) {
+function makeSlot(fighter, autoCollapse = false) {
   return {
     uid: `${fighter.id}-${Math.random().toString(36).slice(2, 7)}`,
     fighter,
     useEvoSet: false,
     evoStage: 0,
     lastUsedMove: '',
+    sealedMove: '',
+    movesCollapsed: autoCollapse,
     selectedMoves: [0, 1, 2, 3].filter((i) => i < fighter.moves.length),
     evo1Moves: fighter.evolutionLine?.[0]
       ? [0, 1, 2, 3].filter((i) => i < fighter.evolutionLine[0].moves.length)
@@ -88,9 +91,8 @@ function slotDisplay(slot) {
   return getDisplayFighter(slot.fighter, slot.evoStage || 0)
 }
 
-function slotActiveMoves(slot) {
+function slotMovesByStage(slot, stage) {
   if (!slot) return []
-  const stage = slot.evoStage || 0
   if (stage === 1 && slot.fighter.evolutionLine?.[0]) {
     const mvs = slot.fighter.evolutionLine[0].moves
     return slot.evo1Moves.map((i) => mvs[i]).filter(Boolean)
@@ -102,21 +104,38 @@ function slotActiveMoves(slot) {
   return slot.selectedMoves.map((i) => slot.fighter.moves[i]).filter(Boolean)
 }
 
+function slotActiveMoves(slot) {
+  if (!slot) return []
+  return slotMovesByStage(slot, slot.evoStage || 0)
+}
+
 function isSlotMoveOnCooldown(slot, move) {
   const key = getMoveCooldownKey(move)
   return Boolean(slot && key && key === slot.lastUsedMove)
 }
 
-function allSlotMovesOnCooldown(slot) {
+function isSlotMoveSealed(slot, move) {
+  const key = getMoveCooldownKey(move)
+  return Boolean(slot && key && key === slot.sealedMove)
+}
+
+function isSlotMoveBlocked(slot, move) {
+  return isSlotMoveOnCooldown(slot, move) || isSlotMoveSealed(slot, move)
+}
+
+function allSlotMovesBlocked(slot) {
   const list = slotActiveMoves(slot)
-  return list.length > 0 && list.every((mv) => isSlotMoveOnCooldown(slot, mv))
+  return list.length > 0 && list.every((mv) => isSlotMoveBlocked(slot, mv))
 }
 
 function skipCooldownTurn(side) {
   if (phase.value !== 'battle' || currentTurnSide.value !== side) return
   const slot = side === 'A' ? activeA.value : activeB.value
-  if (slot) slot.lastUsedMove = ''
-  logs.value.unshift(`R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'} 所有招式冷卻中，跳過回合`)
+  if (slot) {
+    slot.lastUsedMove = ''
+    slot.sealedMove = ''
+  }
+  logs.value.unshift(`R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'} 所有招式無法使用，跳過回合`)
   showToast('已跳過回合，下回合招式恢復使用')
   advanceTurn(side)
 }
@@ -136,6 +155,8 @@ const teamB = ref([])
 
 const pickerTargetIdx = ref(null)
 const zoomedMove = ref(null) // { side, move }
+const sealPrompt = ref(null) // { attackerSide, targetSide }
+const selectedTargetSide = ref(null) // 'A' | 'B' | null (visual tap-to-target)
 const logOpen = ref(false)
 
 // Battle state
@@ -257,7 +278,7 @@ function setLead(idx) {
 
 function randomFillCurrent() {
   const pool = [...SELECTABLE_FIGHTERS].sort(() => Math.random() - 0.5)
-  activeRosterRef().value = pool.slice(0, TEAM_SIZE).map((f) => makeSlot(f))
+  activeRosterRef().value = pool.slice(0, TEAM_SIZE).map((f) => makeSlot(f, true))
   activeLeadRef().value = 0
   playClick()
   showToast(`已為 ${secretSide.value === 'A' ? t('trainerA') : t('trainerB')} 隨機暗選 3 隻寶可夢`)
@@ -269,15 +290,22 @@ function confirmSecretSide() {
     return
   }
   if (secretSide.value === 'A') {
+    rosterA.value.forEach((s) => {
+      if (s) s.movesCollapsed = true
+    })
     secretSide.value = 'B'
     secretRevealed.value = false
     showToast('玩家 A 已完成暗選！請交給玩家 B')
     return
   }
+  rosterB.value.forEach((s) => {
+    if (s) s.movesCollapsed = true
+  })
   teamA.value = rosterA.value.map((s) => ({
     ...s,
     evoStage: 0,
     lastUsedMove: '',
+    sealedMove: '',
     hp: STANDARD_HP,
     maxHp: STANDARD_HP,
     ko: false,
@@ -288,6 +316,7 @@ function confirmSecretSide() {
     ...s,
     evoStage: 0,
     lastUsedMove: '',
+    sealedMove: '',
     hp: STANDARD_HP,
     maxHp: STANDARD_HP,
     ko: false,
@@ -308,6 +337,8 @@ function launchBattle() {
   pendingBonusAttack.value = false
   switchModalSide.value = null
   needSwitchSide.value = null
+  sealPrompt.value = null
+  selectedTargetSide.value = null
   boutFinished.value = false
   boutResultText.value = ''
   battleWinner.value = ''
@@ -331,9 +362,24 @@ const benchAliveB = computed(() =>
   teamB.value.map((slot, idx) => ({ slot, idx })).filter(({ slot, idx }) => slot && !slot.ko && idx !== activeIdxB.value)
 )
 
+function selectEnemyTarget(side) {
+  if (phase.value !== 'battle' || boutFinished.value || needSwitchSide.value) return
+  if (currentTurnSide.value === side) return
+  selectedTargetSide.value = side
+  playClick()
+  const target = side === 'A' ? activeA.value : activeB.value
+  if (target) {
+    showToast(`已鎖定目標：${pickText(slotDisplay(target).name)}`)
+  }
+}
+
 function openMoveCard(side, move) {
-  if (phase.value !== 'battle' || boutFinished.value || needSwitchSide.value || currentTurnSide.value !== side) return
+  if (phase.value !== 'battle' || boutFinished.value || needSwitchSide.value || sealPrompt.value || currentTurnSide.value !== side) return
   const slot = side === 'A' ? activeA.value : activeB.value
+  if (isSlotMoveSealed(slot, move)) {
+    showToast(`「${move.name}」已被對手封鎖，本回合無法使用！`)
+    return
+  }
   if (isSlotMoveOnCooldown(slot, move)) {
     showToast(`「${move.name}」上一回合剛使用過，本回合冷卻中！`)
     return
@@ -354,12 +400,14 @@ function checkKoState() {
     a.ko = true
     a.effects = []
     a.lastUsedMove = ''
+    a.sealedMove = ''
   }
   if (bDown) {
     b.hp = 0
     b.ko = true
     b.effects = []
     b.lastUsedMove = ''
+    b.sealedMove = ''
   }
 
   // 3on3 不可替換：單場結束進下一順序
@@ -398,9 +446,12 @@ function checkKoState() {
 }
 
 function advanceTurn(actingSide) {
+  const actingSlot = actingSide === 'A' ? activeA.value : activeB.value
+  if (actingSlot) actingSlot.sealedMove = ''
   if (actingSide === 'A') turnsTakenA.value += 1
   else turnsTakenB.value += 1
   pendingBonusAttack.value = false
+  selectedTargetSide.value = null
   currentTurnSide.value = actingSide === 'A' ? 'B' : 'A'
   if (currentTurnSide.value === firstPlayer.value) roundNo.value += 1
 }
@@ -428,6 +479,7 @@ function handleEvolveSuccess(payload) {
   slot.maxHp = nextEv.maxHp
   slot.hp = Math.min(nextEv.maxHp, slot.hp + 30)
   slot.lastUsedMove = getMoveCooldownKey(move)
+  slot.sealedMove = ''
 
   playEvolve()
   const orientLabel = payload?.orient?.label || '未指定'
@@ -458,6 +510,7 @@ function handleOrientationSelect(orient) {
   if (atk) atk.lastUsedMove = getMoveCooldownKey(move)
 
   if (move.isEvolutionCard) {
+    if (atk) atk.sealedMove = ''
     if (isEvoFailureExtraTurn(move, orient.key)) {
       if (isA) turnsTakenA.value += 1
       else turnsTakenB.value += 1
@@ -494,12 +547,36 @@ function handleOrientationSelect(orient) {
   )
 
   const hadKo = checkKoState()
-  if (phase.value === 'battle' && !hadKo) {
-    advanceTurn(side)
-  } else if (phase.value === 'battle' && hadKo) {
-    // 換人後輪到下一方
+  if (phase.value === 'battle' && !hadKo && res.sealMove && def.hp > 0) {
+    sealPrompt.value = { attackerSide: side, targetSide: isA ? 'B' : 'A' }
+    showToast('封鎖效果發動！請選擇要封鎖的對手招式')
+    return
+  }
+  if (phase.value === 'battle') {
     advanceTurn(side)
   }
+}
+
+function onSealSelect(mv) {
+  const info = sealPrompt.value
+  sealPrompt.value = null
+  if (!info) return
+  const target = info.targetSide === 'A' ? activeA.value : activeB.value
+  if (target) target.sealedMove = getMoveCooldownKey(mv)
+  playClick()
+  logs.value.unshift(
+    `R${roundNo.value}｜${info.attackerSide === 'A' ? '玩家 A' : '玩家 B'} 封鎖了 ${info.targetSide === 'A' ? '玩家 A' : '玩家 B'} 的「${mv.name}」！（下回合禁用）`
+  )
+  showToast(`已封鎖對手招式「${mv.name}」！`)
+  advanceTurn(info.attackerSide)
+}
+
+function onSealSkip() {
+  const info = sealPrompt.value
+  sealPrompt.value = null
+  if (!info) return
+  showToast('無可封鎖招式，結束回合')
+  advanceTurn(info.attackerSide)
 }
 
 function chooseKoReplacement(side, idx) {
@@ -521,6 +598,7 @@ function doVoluntarySwitch(side, nextIdx) {
 
   outSlot.effects = []
   outSlot.lastUsedMove = ''
+  outSlot.sealedMove = ''
   if (isA) activeIdxA.value = nextIdx
   else activeIdxB.value = nextIdx
   switchModalSide.value = null
@@ -553,6 +631,7 @@ function nextBout3on3() {
   activeIdxA.value = boutIndex.value
   activeIdxB.value = boutIndex.value
   boutFinished.value = false
+  selectedTargetSide.value = null
   currentTurnSide.value = firstPlayer.value
   logs.value.unshift(
     `進入順序 ${boutIndex.value + 1}：${pickText(slotDisplay(activeA.value).name)} VS ${pickText(slotDisplay(activeB.value).name)}`
@@ -576,6 +655,8 @@ function resetToSecret() {
   boutFinished.value = false
   switchModalSide.value = null
   zoomedMove.value = null
+  sealPrompt.value = null
+  selectedTargetSide.value = null
   phase.value = 'secret'
 }
 </script>
@@ -675,77 +756,115 @@ function resetToSecret() {
                   </div>
                   <button type="button" class="mini-btn" @click="openPicker(idx)">更換</button>
                 </div>
-                <div v-if="slot.fighter.canEvolve" class="evo-toggle-box">
-                  <div class="evo-toggle-copy">
-                    <strong>進化套組</strong>
-                    <small>只有「進化！」需開啟才能勾選</small>
+                <div v-if="slot.movesCollapsed" class="collapsed-summary">
+                  <div class="sum-row">
+                    <span class="sum-lbl">已選招式：</span>
+                    <div class="sum-pills">
+                      <span v-for="mv in slotMovesByStage(slot, 0)" :key="mv.code || mv.name" class="sum-chip">
+                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                        <em class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</em>
+                      </span>
+                    </div>
                   </div>
-                  <div class="segmented mini-seg">
-                    <button type="button" :class="{ active: !slot.useEvoSet }" @click="setSlotEvoSet(slot, false)">
-                      不用
-                    </button>
-                    <button type="button" :class="{ active: slot.useEvoSet }" @click="setSlotEvoSet(slot, true)">
-                      使用
-                    </button>
+                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[0]" class="sum-row">
+                    <span class="sum-lbl evo">一階「{{ slot.fighter.evolutionLine[0].name }}」：</span>
+                    <div class="sum-pills">
+                      <span v-for="mv in slotMovesByStage(slot, 1)" :key="mv.code || mv.name" class="sum-chip evo">
+                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                        <em class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</em>
+                      </span>
+                    </div>
                   </div>
-                </div>
-                <div class="sub-cfg">
-                  <div class="cfg-lbl">基礎招式卡（{{ slot.selectedMoves.length }} / 4）：</div>
-                  <div class="move-chips">
-                    <button
-                      v-for="(mv, mIdx) in slot.fighter.moves"
-                      :key="mv.code || mv.name"
-                      type="button"
-                      class="move-chip"
-                      :class="{
-                        active: slot.selectedMoves.includes(mIdx),
-                        'is-evo-card': mv.isEvolutionCard,
-                        'is-locked': isEvoMoveLocked(mv, slot.useEvoSet),
-                      }"
-                      @click="toggleMoveCard(slot, mIdx)"
-                    >
-                      {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
-                      <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
-                    </button>
+                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[1]" class="sum-row">
+                    <span class="sum-lbl evo">完全「{{ slot.fighter.evolutionLine[1].name }}」：</span>
+                    <div class="sum-pills">
+                      <span v-for="mv in slotMovesByStage(slot, 2)" :key="mv.code || mv.name" class="sum-chip evo">
+                        {{ mv.name }} <em class="mono">{{ mv.damage }}</em>
+                      </span>
+                    </div>
                   </div>
+                  <button type="button" class="mini-btn edit-moves-btn" @click="slot.movesCollapsed = false">
+                    編輯招式
+                  </button>
                 </div>
 
-                <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[0]" class="sub-cfg evo-stage-box">
-                  <div class="cfg-lbl">
-                    一階「{{ slot.fighter.evolutionLine[0].name }}」（{{ slot.evo1Moves.length }} / 4）：
+                <template v-else>
+                  <div v-if="slot.fighter.canEvolve" class="evo-toggle-box">
+                    <div class="evo-toggle-copy">
+                      <strong>進化套組</strong>
+                      <small>只有「進化！」需開啟才能勾選</small>
+                    </div>
+                    <div class="segmented mini-seg">
+                      <button type="button" :class="{ active: !slot.useEvoSet }" @click="setSlotEvoSet(slot, false)">
+                        不用
+                      </button>
+                      <button type="button" :class="{ active: slot.useEvoSet }" @click="setSlotEvoSet(slot, true)">
+                        使用
+                      </button>
+                    </div>
                   </div>
-                  <div class="move-chips">
-                    <button
-                      v-for="(mv, mIdx) in slot.fighter.evolutionLine[0].moves"
-                      :key="mv.code || mv.name"
-                      type="button"
-                      class="move-chip"
-                      :class="{ active: slot.evo1Moves.includes(mIdx), 'is-evo-card': mv.isEvolutionCard }"
-                      @click="toggleEvoMoveCard(slot, 'evo1Moves', mIdx)"
-                    >
-                      {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
-                      <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
-                    </button>
+                  <div class="sub-cfg">
+                    <div class="cfg-lbl">基礎招式卡（{{ slot.selectedMoves.length }} / 4）：</div>
+                    <div class="move-chips">
+                      <button
+                        v-for="(mv, mIdx) in slot.fighter.moves"
+                        :key="mv.code || mv.name"
+                        type="button"
+                        class="move-chip"
+                        :class="{
+                          active: slot.selectedMoves.includes(mIdx),
+                          'is-evo-card': mv.isEvolutionCard,
+                          'is-locked': isEvoMoveLocked(mv, slot.useEvoSet),
+                        }"
+                        @click="toggleMoveCard(slot, mIdx)"
+                      >
+                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                        <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[1]" class="sub-cfg evo-stage-box">
-                  <div class="cfg-lbl">
-                    完全「{{ slot.fighter.evolutionLine[1].name }}」（{{ slot.evo2Moves.length }} / 4）：
+                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[0]" class="sub-cfg evo-stage-box">
+                    <div class="cfg-lbl">
+                      一階「{{ slot.fighter.evolutionLine[0].name }}」（{{ slot.evo1Moves.length }} / 4）：
+                    </div>
+                    <div class="move-chips">
+                      <button
+                        v-for="(mv, mIdx) in slot.fighter.evolutionLine[0].moves"
+                        :key="mv.code || mv.name"
+                        type="button"
+                        class="move-chip"
+                        :class="{ active: slot.evo1Moves.includes(mIdx), 'is-evo-card': mv.isEvolutionCard }"
+                        @click="toggleEvoMoveCard(slot, 'evo1Moves', mIdx)"
+                      >
+                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                        <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
+                      </button>
+                    </div>
                   </div>
-                  <div class="move-chips">
-                    <button
-                      v-for="(mv, mIdx) in slot.fighter.evolutionLine[1].moves"
-                      :key="mv.code || mv.name"
-                      type="button"
-                      class="move-chip"
-                      :class="{ active: slot.evo2Moves.includes(mIdx) }"
-                      @click="toggleEvoMoveCard(slot, 'evo2Moves', mIdx)"
-                    >
-                      {{ mv.name }} <span class="mono">{{ mv.damage }}</span>
-                    </button>
+
+                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[1]" class="sub-cfg evo-stage-box">
+                    <div class="cfg-lbl">
+                      完全「{{ slot.fighter.evolutionLine[1].name }}」（{{ slot.evo2Moves.length }} / 4）：
+                    </div>
+                    <div class="move-chips">
+                      <button
+                        v-for="(mv, mIdx) in slot.fighter.evolutionLine[1].moves"
+                        :key="mv.code || mv.name"
+                        type="button"
+                        class="move-chip"
+                        :class="{ active: slot.evo2Moves.includes(mIdx) }"
+                        @click="toggleEvoMoveCard(slot, 'evo2Moves', mIdx)"
+                      >
+                        {{ mv.name }} <span class="mono">{{ mv.damage }}</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
+
+                  <button type="button" class="btn btn-primary btn-sm collapse-done-btn" @click="slot.movesCollapsed = true">
+                    ✓ 確認招式並收合
+                  </button>
+                </template>
               </div>
             </article>
           </div>
@@ -791,10 +910,21 @@ function resetToSecret() {
             </div>
           </div>
 
-          <div v-if="activeB" class="half-core">
+          <div
+            v-if="activeB"
+            class="half-core"
+            :class="{
+              'is-selectable-target': currentTurnSide === 'A' && phase === 'battle' && !boutFinished && !needSwitchSide,
+              'is-target': selectedTargetSide === 'B',
+            }"
+            @click="selectEnemyTarget('B')"
+          >
             <FighterFigure :fighter="slotDisplay(activeB)" :size="72" />
             <div class="half-meta">
-              <h3>{{ pickText(slotDisplay(activeB).name) }}</h3>
+              <div class="name-line">
+                <h3>{{ pickText(slotDisplay(activeB).name) }}</h3>
+                <span v-if="selectedTargetSide === 'B'" class="pill pill-danger target-pill">✓ 攻擊目標</span>
+              </div>
               <div class="badge-row">
                 <TypeBadge :type-id="slotDisplay(activeB).type" compact />
                 <span class="code-sm">弱</span>
@@ -805,8 +935,8 @@ function resetToSecret() {
               <div class="hp-row">
                 <strong class="mono">{{ activeB.hp }} / {{ activeB.maxHp }}</strong>
                 <div class="mini-hp">
-                  <button type="button" @click="adjustHp('B', -10)">-10</button>
-                  <button type="button" @click="adjustHp('B', 10)" class="plus">+10</button>
+                  <button type="button" @click.stop="adjustHp('B', -10)">-10</button>
+                  <button type="button" @click.stop="adjustHp('B', 10)" class="plus">+10</button>
                 </div>
               </div>
             </div>
@@ -847,22 +977,27 @@ function resetToSecret() {
               :key="mv.code || mv.name"
               type="button"
               class="move-btn"
-              :class="{ 'is-evo-btn': mv.isEvolutionCard, 'is-cooldown': isSlotMoveOnCooldown(activeB, mv) }"
-              :disabled="currentTurnSide !== 'B' || phase !== 'battle' || boutFinished || !!needSwitchSide || isSlotMoveOnCooldown(activeB, mv)"
+              :class="{
+                'is-evo-btn': mv.isEvolutionCard,
+                'is-sealed': isSlotMoveSealed(activeB, mv),
+                'is-cooldown': !isSlotMoveSealed(activeB, mv) && isSlotMoveOnCooldown(activeB, mv),
+              }"
+              :disabled="currentTurnSide !== 'B' || phase !== 'battle' || boutFinished || !!needSwitchSide || !!sealPrompt || isSlotMoveBlocked(activeB, mv)"
               @click="openMoveCard('B', mv)"
             >
               <span class="mv-name">{{ mv.isEvolutionCard ? `✨ ${mv.name}` : mv.name }}</span>
-              <span v-if="isSlotMoveOnCooldown(activeB, mv)" class="cd-tag">冷卻中</span>
+              <span v-if="isSlotMoveSealed(activeB, mv)" class="seal-tag">已封鎖</span>
+              <span v-else-if="isSlotMoveOnCooldown(activeB, mv)" class="cd-tag">冷卻中</span>
               <span v-else class="mono mv-dmg">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
             </button>
           </div>
           <button
-            v-if="currentTurnSide === 'B' && phase === 'battle' && !boutFinished && !needSwitchSide && allSlotMovesOnCooldown(activeB)"
+            v-if="currentTurnSide === 'B' && phase === 'battle' && !boutFinished && !needSwitchSide && !sealPrompt && allSlotMovesBlocked(activeB)"
             type="button"
             class="mini-btn cd-skip-btn"
             @click="skipCooldownTurn('B')"
           >
-            所有招式冷卻中，跳過回合
+            所有招式無法使用，跳過回合
           </button>
 
           <button
@@ -923,10 +1058,21 @@ function resetToSecret() {
             </div>
           </div>
 
-          <div v-if="activeA" class="half-core">
+          <div
+            v-if="activeA"
+            class="half-core"
+            :class="{
+              'is-selectable-target': currentTurnSide === 'B' && phase === 'battle' && !boutFinished && !needSwitchSide,
+              'is-target': selectedTargetSide === 'A',
+            }"
+            @click="selectEnemyTarget('A')"
+          >
             <FighterFigure :fighter="slotDisplay(activeA)" :size="72" />
             <div class="half-meta">
-              <h3>{{ pickText(slotDisplay(activeA).name) }}</h3>
+              <div class="name-line">
+                <h3>{{ pickText(slotDisplay(activeA).name) }}</h3>
+                <span v-if="selectedTargetSide === 'A'" class="pill pill-danger target-pill">✓ 攻擊目標</span>
+              </div>
               <div class="badge-row">
                 <TypeBadge :type-id="slotDisplay(activeA).type" compact />
                 <span class="code-sm">弱</span>
@@ -937,8 +1083,8 @@ function resetToSecret() {
               <div class="hp-row">
                 <strong class="mono">{{ activeA.hp }} / {{ activeA.maxHp }}</strong>
                 <div class="mini-hp">
-                  <button type="button" @click="adjustHp('A', -10)">-10</button>
-                  <button type="button" @click="adjustHp('A', 10)" class="plus">+10</button>
+                  <button type="button" @click.stop="adjustHp('A', -10)">-10</button>
+                  <button type="button" @click.stop="adjustHp('A', 10)" class="plus">+10</button>
                 </div>
               </div>
             </div>
@@ -979,22 +1125,27 @@ function resetToSecret() {
               :key="mv.code || mv.name"
               type="button"
               class="move-btn"
-              :class="{ 'is-evo-btn': mv.isEvolutionCard, 'is-cooldown': isSlotMoveOnCooldown(activeA, mv) }"
-              :disabled="currentTurnSide !== 'A' || phase !== 'battle' || boutFinished || !!needSwitchSide || isSlotMoveOnCooldown(activeA, mv)"
+              :class="{
+                'is-evo-btn': mv.isEvolutionCard,
+                'is-sealed': isSlotMoveSealed(activeA, mv),
+                'is-cooldown': !isSlotMoveSealed(activeA, mv) && isSlotMoveOnCooldown(activeA, mv),
+              }"
+              :disabled="currentTurnSide !== 'A' || phase !== 'battle' || boutFinished || !!needSwitchSide || !!sealPrompt || isSlotMoveBlocked(activeA, mv)"
               @click="openMoveCard('A', mv)"
             >
               <span class="mv-name">{{ mv.isEvolutionCard ? `✨ ${mv.name}` : mv.name }}</span>
-              <span v-if="isSlotMoveOnCooldown(activeA, mv)" class="cd-tag">冷卻中</span>
+              <span v-if="isSlotMoveSealed(activeA, mv)" class="seal-tag">已封鎖</span>
+              <span v-else-if="isSlotMoveOnCooldown(activeA, mv)" class="cd-tag">冷卻中</span>
               <span v-else class="mono mv-dmg">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
             </button>
           </div>
           <button
-            v-if="currentTurnSide === 'A' && phase === 'battle' && !boutFinished && !needSwitchSide && allSlotMovesOnCooldown(activeA)"
+            v-if="currentTurnSide === 'A' && phase === 'battle' && !boutFinished && !needSwitchSide && !sealPrompt && allSlotMovesBlocked(activeA)"
             type="button"
             class="mini-btn cd-skip-btn"
             @click="skipCooldownTurn('A')"
           >
-            所有招式冷卻中，跳過回合
+            所有招式無法使用，跳過回合
           </button>
 
           <button
@@ -1034,6 +1185,16 @@ function resetToSecret() {
       @evolve-success="handleEvolveSuccess"
       @select-orientation="handleOrientationSelect"
       @cancel="zoomedMove = null"
+    />
+
+    <SealMoveModal
+      :open="!!sealPrompt"
+      :target-fighter="slotDisplay(sealPrompt?.targetSide === 'A' ? activeA : activeB)"
+      :moves="slotActiveMoves(sealPrompt?.targetSide === 'A' ? activeA : activeB)"
+      :cooldown-move-key="(sealPrompt?.targetSide === 'A' ? activeA : activeB)?.lastUsedMove || ''"
+      :rotated="sealPrompt?.attackerSide === 'B'"
+      @select="onSealSelect"
+      @skip="onSealSkip"
     />
   </main>
 </template>
@@ -1486,6 +1647,105 @@ function resetToSecret() {
   font-size: 11px;
   font-weight: 800;
   margin-bottom: 4px;
+}
+.collapsed-summary {
+  background: #ffffff;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sum-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sum-lbl {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--sub);
+}
+.sum-lbl.evo {
+  color: #5b2d96;
+}
+.sum-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sum-chip {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 1px solid rgba(31, 31, 29, 0.2);
+}
+.sum-chip.evo {
+  background: #f2e8ff;
+  border-color: #b48ae6;
+  color: #421a75;
+}
+.sum-chip em {
+  font-style: normal;
+  margin-left: 3px;
+  opacity: 0.8;
+}
+.edit-moves-btn {
+  align-self: flex-end;
+}
+.collapse-done-btn {
+  width: 100%;
+  margin-top: 6px;
+}
+.move-btn.is-sealed {
+  opacity: 0.62;
+  background: #f4ebff;
+  border-color: #8445c4;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.seal-tag {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #ffffff;
+  background: #6b33a8;
+  padding: 2px 6px;
+  border-radius: 999px;
+}
+.half-core {
+  border-radius: 12px;
+  padding: 6px;
+  margin: -6px;
+  transition: box-shadow 0.15s ease, background 0.15s ease;
+}
+.half-core.is-selectable-target {
+  cursor: pointer;
+  background: rgba(255, 255, 255, 0.5);
+  outline: 2px dashed rgba(229, 57, 53, 0.45);
+  outline-offset: -2px;
+}
+.half-core.is-selectable-target:hover {
+  background: rgba(255, 235, 235, 0.55);
+}
+.half-core.is-target {
+  outline: 3px solid #e53935;
+  outline-offset: -2px;
+  background: rgba(255, 235, 235, 0.65);
+  box-shadow: 0 6px 16px rgba(229, 57, 53, 0.18);
+}
+.name-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.target-pill {
+  font-size: 10.5px;
+  background: #e53935;
+  color: #fff;
 }
 
 @media (max-width: 900px) {

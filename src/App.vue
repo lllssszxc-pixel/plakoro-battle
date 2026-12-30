@@ -8,13 +8,17 @@ import GlobalTopBar from './components/GlobalTopBar.vue'
 import ConfirmModal from './components/ConfirmModal.vue'
 import ToastBar from './components/ToastBar.vue'
 
-// 僅保留「Plakoro對戰！」與四種對戰模式
+// 首頁：實體骰／虛擬骰；實體骰進入四種對戰模式選單
+import EntryView from './views/EntryView.vue'
+import VirtualDiceView from './views/VirtualDiceView.vue'
 import DuelHubView from './views/DuelHubView.vue'
 import DuelView from './views/DuelView.vue'
 import TeamDuelView from './views/TeamDuelView.vue'
 import DoublesDuelView from './views/DoublesDuelView.vue'
 
 const VIEW_MAP = {
+  entry: { component: EntryView },
+  virtual: { component: VirtualDiceView },
   duel: { component: DuelHubView },
   'duel-1on1': { component: DuelView },
   'duel-3on3': { component: TeamDuelView, props: { mode: '3on3' } },
@@ -25,7 +29,7 @@ const VIEW_MAP = {
 const { currentView } = useNavigation()
 const { pickText } = useI18n()
 
-const activeEntry = computed(() => VIEW_MAP[currentView.value] || VIEW_MAP.duel)
+const activeEntry = computed(() => VIEW_MAP[currentView.value] || VIEW_MAP.entry)
 </script>
 
 <template>

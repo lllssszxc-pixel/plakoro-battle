@@ -4,7 +4,7 @@ import { useNavigation } from '../composables/useNavigation'
 import { useSound } from '../composables/useSound'
 
 const { t } = useI18n()
-const { currentView, navigate } = useNavigation()
+const { currentView, goBack } = useNavigation()
 const { musicEnabled, toggleMusic } = useSound()
 </script>
 
@@ -12,17 +12,17 @@ const { musicEnabled, toggleMusic } = useSound()
   <header class="global-topbar">
     <div class="topbar-left">
       <button
-        v-if="currentView !== 'duel'"
+        v-if="currentView !== 'entry'"
         id="btn-topbar-back"
         class="icon-btn back-chip"
         type="button"
-        :title="t('home')"
-        @click="navigate('duel')"
+        :title="currentView === 'duel' || currentView === 'virtual' ? '返回首頁' : t('home')"
+        @click="goBack"
       >
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <path d="M15 18l-6-6 6-6" />
         </svg>
-        <span class="back-label">{{ t('home') }}</span>
+        <span class="back-label">{{ currentView === 'duel' || currentView === 'virtual' ? '返回首頁' : t('home') }}</span>
       </button>
     </div>
 

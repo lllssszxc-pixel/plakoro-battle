@@ -16,9 +16,46 @@ const props = defineProps({
 const emit = defineEmits(['fail', 'evolve-success', 'select-orientation', 'cancel'])
 const { pickText } = useI18n()
 
-const cardType = computed(() => getType(props.move?.type || props.fighter?.type || 'normal'))
+const cardTypeId = computed(() => props.move?.type || props.fighter?.type || 'normal')
+const cardType = computed(() => getType(cardTypeId.value))
 const isEvoCard = computed(() => Boolean(props.move?.isEvolutionCard))
 const evoStep = ref('initial') // 'initial' | 'success-roll'
+
+// 參考官方 Plakoro 招式卡放射狀底色盤（對應 11 種屬性）
+const BURST_THEMES = {
+  water: { c1: '#8fe7ff', c2: '#008be6', c3: '#0048a8' },
+  fire: { c1: '#ffe26a', c2: '#ff5c00', c3: '#b81800' },
+  grass: { c1: '#a8ff78', c2: '#23b53e', c3: '#0c6821' },
+  electric: { c1: '#fff58f', c2: '#f2b800', c3: '#a66d00' },
+  fighting: { c1: '#ffdc75', c2: '#e67a00', c3: '#8f3400' },
+  psychic: { c1: '#ffb3ff', c2: '#b32de0', c3: '#5a0e80' },
+  dark: { c1: '#9d7fe8', c2: '#4f2c96', c3: '#1e0f40' },
+  steel: { c1: '#e4eef7', c2: '#7c94aa', c3: '#3c4d5e' },
+  flying: { c1: '#b5eeff', c2: '#2b9fe6', c3: '#135c9c' },
+  dragon: { c1: '#7ce9f2', c2: '#1a6f8c', c3: '#0e3657' },
+  normal: { c1: '#f0efe2', c2: '#949386', c3: '#4f4e45' },
+}
+
+const burstStyle = computed(() => {
+  const th = BURST_THEMES[cardTypeId.value] || BURST_THEMES.normal
+  return {
+    background: `radial-gradient(circle at 50% 56%, #ffffff 0%, ${th.c1} 26%, ${th.c2} 58%, ${th.c3} 100%), repeating-conic-gradient(from 0deg at 50% 56%, ${th.c1} 0deg 9deg, ${th.c2} 9deg 18deg)`,
+    backgroundBlendMode: 'overlay',
+  }
+})
+
+// 如同附圖 1 官方招式卡底部黑區：將擁有相同特殊效果的方向圖示合併成一列
+const groupedEffects = computed(() => {
+  if (!props.move || isEvoCard.value) return []
+  const map = new Map()
+  for (const o of ORIENTATIONS) {
+    const txt = (props.move.orientations?.[o.key] || '').trim()
+    if (!txt || txt === '僅基礎傷害') continue
+    if (!map.has(txt)) map.set(txt, [])
+    map.get(txt).push(o)
+  }
+  return Array.from(map.entries()).map(([text, orients]) => ({ text, orients }))
+})
 
 watch(
   () => [props.open, props.move],
@@ -42,57 +79,71 @@ function handleEvoSuccessOrient(o) {
   <transition name="fade-slide">
     <div v-if="open && move && fighter" class="modal-backdrop" @click.self="evoStep === 'initial' ? emit('cancel') : null">
       <div class="move-zoom-shell" :class="{ 'is-rotated': rotated }">
-        <!-- 放大版 Plakoro 招式卡 -->
-        <article
-          class="plakoro-card"
-          :class="{ 'is-evo-card': isEvoCard }"
-          :style="
-            isEvoCard
-              ? {}
-              : {
-                  borderColor: cardType.ink,
-                  background: `linear-gradient(155deg, #ffffff 0%, ${cardType.color} 100%)`,
-                }
-          "
-        >
-          <div class="card-header">
-            <div class="card-owner">
-              <img :src="assetUrl(`images/ui/type-${move.type || fighter.type}.webp`)" class="type-ico" :alt="pickText(cardType.label)" />
-              <span>{{ pickText(fighter.name) }}</span>
+        <!-- 官方 Plakoro 招式卡樣式（上放射漸層＋大紅白邊數字、下純黑效果欄＋側邊卡號） -->
+        <article class="pk-card" :class="{ 'is-evo-card': isEvoCard }">
+          <!-- 上半部：放射狀屬性橫幅 -->
+          <div class="pk-top" :style="isEvoCard ? {} : burstStyle">
+            <div class="pk-top-row">
+              <div class="pk-owner-group">
+                <div class="pk-type-corner">
+                  <img
+                    :src="assetUrl(`images/ui/type-${cardTypeId}.webp`)"
+                    class="pk-type-ico"
+                    :alt="pickText(cardType.label)"
+                  />
+                </div>
+                <span class="pk-owner-pill">{{ pickText(fighter.name) }}</span>
+              </div>
+
+              <div v-if="!move.cost || move.cost.length === 0" class="pk-free-pill">
+                免費
+              </div>
+              <div v-else class="pk-cost-row">
+                <span v-for="(c, ci) in move.cost" :key="ci" class="pk-die-pip">
+                  <img :src="assetUrl(`images/ui/type-${c}.webp`)" :alt="c" />
+                </span>
+              </div>
             </div>
-            <div v-if="!move.cost || move.cost.length === 0" class="card-cost free-cost">
-              免費
-            </div>
-            <div v-else class="card-cost">
-              <span class="cost-lbl">能量</span>
+
+            <div class="pk-hero-row">
               <img
-                v-for="(c, ci) in move.cost"
-                :key="ci"
-                :src="assetUrl(`images/ui/type-${c}.webp`)"
-                :alt="c"
-                class="cost-ico"
+                v-if="fighter.image"
+                :src="assetUrl(fighter.image)"
+                :alt="pickText(fighter.name)"
+                class="pk-mini-art"
               />
+              <h2 class="pk-move-name">{{ move.name }}</h2>
+              <div v-if="isEvoCard" class="pk-evo-badge">進化</div>
+              <div v-else class="pk-dmg mono">{{ move.damage }}</div>
             </div>
           </div>
 
-          <div class="card-art-band">
-            <img v-if="fighter.image" :src="assetUrl(fighter.image)" :alt="pickText(fighter.name)" class="card-poke-img" />
-            <div class="card-main-info">
-              <h2 class="move-title">{{ move.name }}</h2>
-              <div v-if="isEvoCard" class="evo-desc">
-                同時擲「進化骰子」與「角色骰子」<br />
-                擲出進化符號即可進化為 <strong>{{ nextStageName || '下一階段' }}</strong>（HP +30、能量骰 +1）
+          <!-- 下半部：純黑卡面效果區 + 右側直書卡號 -->
+          <div class="pk-bottom">
+            <div class="pk-effects-area">
+              <div v-if="isEvoCard" class="pk-eff-row is-evo-text">
+                <span class="pk-evo-star">★</span>
+                <span>
+                  同時擲「進化骰子」與「角色骰子」；擲出進化符號即可進化為
+                  <strong>{{ nextStageName || '下一階段' }}</strong>（HP +30、能量骰 +1）
+                </span>
               </div>
-              <div v-else class="base-dmg">
-                <span class="dmg-num mono">{{ move.damage }}</span>
-                <span class="dmg-unit">基礎傷害</span>
+              <template v-else-if="groupedEffects.length">
+                <div v-for="(grp, gi) in groupedEffects" :key="gi" class="pk-eff-row">
+                  <div class="pk-eff-icons">
+                    <span v-for="o in grp.orients" :key="o.key" class="pk-eff-die" :title="o.label">
+                      <img :src="o.icon" :alt="o.label" />
+                    </span>
+                  </div>
+                  <span class="pk-eff-text">{{ grp.text }}</span>
+                </div>
+              </template>
+              <div v-else class="pk-eff-row">
+                <span class="pk-eff-text">{{ move.note || '僅造成基礎傷害，無額外效果。' }}</span>
               </div>
             </div>
-          </div>
 
-          <div class="card-summary-note">
-            <span>{{ move.note || '無額外效果' }}</span>
-            <span v-if="move.code" class="card-code mono">{{ move.code }}</span>
+            <div v-if="move.code" class="pk-code mono">{{ move.code }}</div>
           </div>
         </article>
 
@@ -219,126 +270,256 @@ function handleEvoSuccessOrient(o) {
 .move-zoom-shell.is-rotated {
   transform: rotate(180deg);
 }
-.plakoro-card {
-  border: 3px solid #1f1f1d;
+
+/* 官方 Plakoro 招式卡樣式 */
+.pk-card {
   border-radius: 16px;
-  padding: 14px 16px;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.14);
+  overflow: hidden;
+  border: 2.5px solid #101014;
+  background: #08080a;
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.28);
 }
-.plakoro-card.is-evo-card {
+
+.pk-card.is-evo-card {
   border-color: #6b33a8;
-  background: linear-gradient(150deg, #fffbe8 0%, #eadbff 60%, #d4f8c4 100%);
 }
-.card-header {
+
+.pk-top {
+  position: relative;
+  padding: 10px 14px 12px;
+  background: linear-gradient(145deg, #fff5c4 0%, #c88cff 52%, #5ef08c 100%);
+  overflow: hidden;
+}
+
+.pk-top::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.14) 0%, rgba(0, 0, 0, 0.08) 70%, rgba(0, 0, 0, 0.48) 100%);
+  pointer-events: none;
+}
+
+.pk-top-row,
+.pk-hero-row {
+  position: relative;
+  z-index: 1;
+}
+
+.pk-top-row {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
 }
-.card-owner {
+
+.pk-owner-group {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 14px;
-  font-weight: 900;
-  color: #1f1f1d;
 }
-.type-ico {
+
+.pk-type-corner {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.92);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25);
+}
+
+.pk-type-ico {
   width: 22px;
   height: 22px;
   object-fit: contain;
 }
-.card-cost {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  background: rgba(255, 255, 255, 0.85);
-  padding: 3px 8px;
-  border-radius: 999px;
-}
-.free-cost {
-  background: #1f1f1d;
-  color: #b8f229;
-  font-size: 11px;
+
+.pk-owner-pill {
+  background: rgba(10, 12, 16, 0.72);
+  color: #ffffff;
+  font-size: 11.5px;
   font-weight: 900;
   padding: 3px 10px;
+  border-radius: 999px;
+  letter-spacing: 0.04em;
+  border: 1px solid rgba(255, 255, 255, 0.55);
 }
-.cost-lbl {
-  font-size: 10.5px;
-  font-weight: 800;
-  color: #444;
-  margin-right: 2px;
+
+.pk-free-pill {
+  background: #101014;
+  color: #c8ff3d;
+  font-size: 11.5px;
+  font-weight: 900;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1.5px solid #c8ff3d;
 }
-.cost-ico {
+
+.pk-cost-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.pk-die-pip {
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1.5px solid #101014;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.3);
+}
+
+.pk-die-pip img {
   width: 18px;
   height: 18px;
   object-fit: contain;
 }
-.card-art-band {
-  margin-top: 10px;
-  background: rgba(255, 255, 255, 0.78);
-  border-radius: 12px;
-  padding: 10px 14px;
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-.card-poke-img {
-  width: 72px;
-  height: 72px;
-  object-fit: contain;
-  flex-shrink: 0;
-}
-.card-main-info {
-  flex: 1;
-  min-width: 0;
-}
-.move-title {
-  margin: 0;
-  font-size: 24px;
-  font-weight: 900;
-  color: #1f1f1d;
-  line-height: 1.15;
-}
-.evo-desc {
-  margin-top: 6px;
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: #3d2163;
-  font-weight: 700;
-}
-.base-dmg {
-  margin-top: 4px;
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-.dmg-num {
-  font-size: 32px;
-  font-weight: 900;
-  color: #c62828;
-  line-height: 1;
-}
-.dmg-unit {
-  font-size: 12px;
-  font-weight: 800;
-  color: #444;
-}
-.card-summary-note {
+
+.pk-hero-row {
   margin-top: 8px;
   display: flex;
+  align-items: center;
   justify-content: space-between;
+  gap: 10px;
+}
+
+.pk-mini-art {
+  width: 56px;
+  height: 56px;
+  object-fit: contain;
+  flex-shrink: 0;
+  filter: drop-shadow(0 3px 6px rgba(0, 0, 0, 0.35));
+}
+
+.pk-move-name {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+  font-size: clamp(22px, 5vw, 30px);
+  font-weight: 900;
+  color: #ffffff;
+  letter-spacing: 0.04em;
+  line-height: 1.1;
+  text-shadow:
+    -2px -2px 0 #101014,
+     2px -2px 0 #101014,
+    -2px  2px 0 #101014,
+     2px  2px 0 #101014,
+     0    4px 10px rgba(0, 0, 0, 0.45);
+}
+
+.pk-dmg {
+  font-size: clamp(34px, 7vw, 44px);
+  font-weight: 900;
+  color: #e61a23;
+  line-height: 0.95;
+  flex-shrink: 0;
+  padding-right: 2px;
+  text-shadow:
+    -2.5px -2.5px 0 #ffffff,
+     2.5px -2.5px 0 #ffffff,
+    -2.5px  2.5px 0 #ffffff,
+     2.5px  2.5px 0 #ffffff,
+     0     -2.5px 0 #ffffff,
+     0      2.5px 0 #ffffff,
+    -2.5px  0     0 #ffffff,
+     2.5px  0     0 #ffffff,
+     0      4px   10px rgba(0, 0, 0, 0.48);
+}
+
+.pk-evo-badge {
+  font-size: 20px;
+  font-weight: 900;
+  color: #6b33a8;
+  background: #fff;
+  padding: 4px 10px;
+  border-radius: 10px;
+  border: 2px solid #431873;
+  flex-shrink: 0;
+}
+
+.pk-bottom {
+  position: relative;
+  background: #08080a;
+  color: #f8f8f5;
+  padding: 12px 28px 12px 14px;
+  min-height: 68px;
+  display: flex;
+  align-items: center;
+}
+
+.pk-effects-area {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.pk-eff-row {
+  display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #2b2b27;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.4;
 }
-.card-code {
-  font-size: 10.5px;
-  opacity: 0.72;
+
+.pk-eff-row.is-evo-text {
+  color: #f3e4ff;
+  font-size: 12px;
+}
+
+.pk-evo-star {
+  font-size: 16px;
+  color: #c8ff3d;
+}
+
+.pk-eff-icons {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.pk-eff-die {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  background: #ffffff;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pk-eff-die img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pk-eff-text {
+  color: #ffffff;
+}
+
+.pk-code {
+  position: absolute;
+  right: 8px;
+  top: 50%;
+  transform: translateY(-50%) rotate(-90deg);
+  transform-origin: center;
+  font-size: 9px;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.58);
+  letter-spacing: 0.06em;
   white-space: nowrap;
 }
+
 .action-panel {
   display: flex;
   flex-direction: column;

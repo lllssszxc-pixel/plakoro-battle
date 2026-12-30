@@ -27,6 +27,16 @@ defineProps({
   margin-bottom: 20px;
 }
 
+.view-header-text {
+  background: rgba(255, 255, 255, 0.88);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  border: 1.5px solid rgba(31, 31, 29, 0.14);
+  border-radius: 16px;
+  padding: 10px 16px;
+  box-shadow: 0 6px 18px rgba(24, 34, 52, 0.12);
+}
+
 .view-title {
   margin: 0;
   font-family: var(--font-display);
@@ -40,8 +50,8 @@ defineProps({
 .view-subtitle {
   margin: 6px 0 0;
   font-size: 13px;
-  color: var(--sub);
-  font-weight: 500;
+  color: #363632;
+  font-weight: 600;
 }
 
 .view-header-actions {

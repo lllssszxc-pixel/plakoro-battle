@@ -1,7 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { FIGHTERS, STANDARD_HP, EFFECT_LABELS } from '../data/fighters'
-import { TYPES, getType } from '../data/types'
 import { resolveMoveOutcome } from '../utils/battleMath'
 import {
   isEvoMoveLocked,
@@ -21,9 +20,9 @@ import FighterFigure from '../components/FighterFigure.vue'
 import TypeBadge from '../components/TypeBadge.vue'
 import FighterPickerModal from '../components/FighterPickerModal.vue'
 import MoveCardModal from '../components/MoveCardModal.vue'
+import SealMoveModal from '../components/SealMoveModal.vue'
 
 const SELECTABLE_FIGHTERS = FIGHTERS.filter((f) => f.series !== 'evolution')
-const DICE_TYPES = TYPES.map((x) => x.id)
 
 const { t, pickText } = useI18n()
 const { navigate } = useNavigation()
@@ -36,13 +35,15 @@ const secretSide = ref('A')
 const secretRevealed = ref(true)
 const allowSwitch = ref(false)
 
-function makeCharSlot(fighter) {
+function makeCharSlot(fighter, autoCollapse = false) {
   return {
     uid: `${fighter.id}-${Math.random().toString(36).slice(2, 7)}`,
     fighter,
     useEvoSet: false,
     evoStage: 0,
     lastUsedMove: '',
+    sealedMove: '',
+    movesCollapsed: autoCollapse,
     hp: STANDARD_HP,
     maxHp: STANDARD_HP,
     ko: false,
@@ -52,8 +53,6 @@ function makeCharSlot(fighter) {
     baseMoves: [0, 1, 2, 3].filter((i) => i < fighter.moves.length),
     evo1Moves: fighter.canEvolve ? [0, 1, 2, 3] : [],
     evo2Moves: fighter.canEvolve ? [0, 1, 2, 3] : [],
-    energyDice: [fighter.type, fighter.type, 'normal'],
-    evoEnergyDice: [fighter.type, fighter.weakness === 'fire' ? 'water' : 'normal'],
     effects: [], // { kind, vsNum }
   }
 }
@@ -63,20 +62,43 @@ function unitDisplay(unit) {
   return getDisplayFighter(unit.fighter, unit.evoStage || 0)
 }
 
+function unitMovesByStage(unit, stage) {
+  if (!unit) return []
+  if (stage === 1 && unit.fighter.evolutionLine?.[0]) {
+    const mvs = unit.fighter.evolutionLine[0].moves
+    return unit.evo1Moves.map((i) => mvs[i]).filter(Boolean)
+  }
+  if (stage === 2 && unit.fighter.evolutionLine?.[1]) {
+    const mvs = unit.fighter.evolutionLine[1].moves
+    return unit.evo2Moves.map((i) => mvs[i]).filter(Boolean)
+  }
+  return unit.baseMoves.map((i) => unit.fighter.moves[i]).filter(Boolean)
+}
+
 function isUnitMoveOnCooldown(unit, move) {
   const key = getMoveCooldownKey(move)
   return Boolean(unit && key && key === unit.lastUsedMove)
 }
 
-function allUnitMovesOnCooldown(unit) {
+function isUnitMoveSealed(unit, move) {
+  const key = getMoveCooldownKey(move)
+  return Boolean(unit && key && key === unit.sealedMove)
+}
+
+function isUnitMoveBlocked(unit, move) {
+  return isUnitMoveOnCooldown(unit, move) || isUnitMoveSealed(unit, move)
+}
+
+function allUnitMovesBlocked(unit) {
   const list = getActiveMoves(unit)
-  return list.length > 0 && list.every((mv) => isUnitMoveOnCooldown(unit, mv))
+  return list.length > 0 && list.every((mv) => isUnitMoveBlocked(unit, mv))
 }
 
 function skipUnitCooldownTurn(unit) {
   if (phase.value !== 'battle' || unit.actionNum !== currentActionNum.value) return
   unit.lastUsedMove = ''
-  logs.value.unshift(`R${roundNo.value}｜${unit.actionNum}號 所有招式冷卻中，跳過回合`)
+  unit.sealedMove = ''
+  logs.value.unshift(`R${roundNo.value}｜${unit.actionNum}號 所有招式無法使用，跳過回合`)
   showToast('已跳過回合，下回合招式恢復使用')
   advanceTurn()
 }
@@ -88,8 +110,8 @@ const pickerTargetIdx = ref(null)
 const currentActionNum = ref(1) // 1 -> 2 -> 3 -> 4 -> 1...
 const roundNo = ref(1)
 const declaredTargetNum = ref(null)
-const borrowPartnerDice = ref(false)
 const zoomedMove = ref(null) // { unit, move }
+const sealPrompt = ref(null) // { attackerNum, targetNum, attackerOwner }
 const logOpen = ref(false)
 const winnerText = ref('')
 const logs = ref([])
@@ -166,7 +188,7 @@ function toggleMove(slot, stageKey, mIdx) {
 
 function randomFillCurrent() {
   const pool = [...SELECTABLE_FIGHTERS].sort(() => Math.random() - 0.5)
-  activeSlotsRef().value = [makeCharSlot(pool[0]), makeCharSlot(pool[1])]
+  activeSlotsRef().value = [makeCharSlot(pool[0], true), makeCharSlot(pool[1], true)]
   playClick()
   showToast(`已為 ${secretSide.value === 'A' ? t('trainerA') : t('trainerB')} 隨機暗選 2 隻寶可夢`)
 }
@@ -177,11 +199,17 @@ function confirmSecretSide() {
     return
   }
   if (secretSide.value === 'A') {
+    slotsA.value.forEach((s) => {
+      if (s) s.movesCollapsed = true
+    })
     secretSide.value = 'B'
     secretRevealed.value = false
     showToast('玩家 A 已完成暗選！請交給玩家 B')
     return
   }
+  slotsB.value.forEach((s) => {
+    if (s) s.movesCollapsed = true
+  })
   startBattle()
 }
 
@@ -196,6 +224,7 @@ function startBattle() {
     s.ko = false
     s.evoStage = 0
     s.lastUsedMove = ''
+    s.sealedMove = ''
     s.turnsTaken = 0
     s.effects = []
   })
@@ -207,13 +236,14 @@ function startBattle() {
     s.ko = false
     s.evoStage = 0
     s.lastUsedMove = ''
+    s.sealedMove = ''
     s.turnsTaken = 0
     s.effects = []
   })
   currentActionNum.value = 1
   roundNo.value = 1
   declaredTargetNum.value = null
-  borrowPartnerDice.value = false
+  sealPrompt.value = null
   winnerText.value = ''
   logs.value = [
     `雙打開打！${firstPlayer.value === 'A' ? '玩家 A' : '玩家 B'} 先攻（1・3號）。首回合 1・2・3號 為 2 顆能量骰，只有 4號 滿骰 3 顆！`,
@@ -230,31 +260,32 @@ function diceCountFor(unit) {
 
 function getActiveMoves(unit) {
   if (!unit) return []
-  const stage = unit.evoStage || 0
-  if (stage === 1 && unit.fighter.evolutionLine?.[0]) {
-    const mvs = unit.fighter.evolutionLine[0].moves
-    return unit.evo1Moves.map((i) => mvs[i]).filter(Boolean)
-  }
-  if (stage === 2 && unit.fighter.evolutionLine?.[1]) {
-    const mvs = unit.fighter.evolutionLine[1].moves
-    return unit.evo2Moves.map((i) => mvs[i]).filter(Boolean)
-  }
-  return unit.baseMoves.map((i) => unit.fighter.moves[i]).filter(Boolean)
+  return unitMovesByStage(unit, unit.evoStage || 0)
 }
 
-function getPartner(unit) {
-  const arr = unit.owner === 'A' ? slotsA.value : slotsB.value
-  return arr.find((u) => u && u !== unit) || null
+function canBeTargeted(unit) {
+  return Boolean(phase.value === 'battle' && activeUnit.value && unit && unit.owner !== activeUnit.value.owner && !unit.ko)
+}
+
+function selectTarget(unit) {
+  if (!canBeTargeted(unit)) return
+  declaredTargetNum.value = unit.actionNum
+  playClick()
+  showToast(`已鎖定目標：${unit.actionNum}號 ${pickText(unitDisplay(unit).name)}`)
 }
 
 function openMoveCard(unit, move) {
-  if (phase.value !== 'battle' || unit.actionNum !== currentActionNum.value) return
+  if (phase.value !== 'battle' || sealPrompt.value || unit.actionNum !== currentActionNum.value) return
+  if (isUnitMoveSealed(unit, move)) {
+    showToast(`「${move.name}」已被對手封鎖，本回合無法使用！`)
+    return
+  }
   if (isUnitMoveOnCooldown(unit, move)) {
     showToast(`「${move.name}」上一回合剛使用過，本回合冷卻中！`)
     return
   }
   if (!move.isEvolutionCard && !declaredTargetNum.value) {
-    showToast('請先點選敵方寶可夢「宣言攻擊目標」！')
+    showToast('請先點選敵方寶可夢欄位「宣言攻擊目標」！')
     return
   }
   playClick()
@@ -262,7 +293,10 @@ function openMoveCard(unit, move) {
 }
 
 function advanceTurn() {
-  if (activeUnit.value) activeUnit.value.turnsTaken += 1
+  if (activeUnit.value) {
+    activeUnit.value.turnsTaken += 1
+    activeUnit.value.sealedMove = ''
+  }
   let nextNum = currentActionNum.value
   for (let s = 0; s < 4; s++) {
     nextNum = (nextNum % 4) + 1
@@ -274,7 +308,6 @@ function advanceTurn() {
     }
   }
   declaredTargetNum.value = null
-  borrowPartnerDice.value = false
 }
 
 function checkKo(unit) {
@@ -283,6 +316,7 @@ function checkKo(unit) {
   unit.ko = true
   unit.effects = []
   unit.lastUsedMove = ''
+  unit.sealedMove = ''
 
   // 若目標被擊倒，任何綁定「針對該行動號碼」的下回合效果直接失效！
   allUnits.value.forEach((u) => {
@@ -322,20 +356,21 @@ function handleEvolveSuccess(payload) {
   unit.maxHp = nextEv.maxHp
   unit.hp = Math.min(nextEv.maxHp, unit.hp + 30)
   unit.lastUsedMove = getMoveCooldownKey(move)
+  unit.sealedMove = ''
 
   playEvolve()
   const orientLabel = payload?.orient?.label || '未指定'
   if (payload?.extraTurn) {
     unit.turnsTaken += 1
     logs.value.unshift(
-      `R${roundNo.value}｜${unit.actionNum}號 進化成功成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 +1，夥伴亦可借用），並擲出【${orientLabel}】→ 再進行一個回合！`
+      `R${roundNo.value}｜${unit.actionNum}號 進化成功成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 +1），並擲出【${orientLabel}】→ 再進行一個回合！`
     )
     showToast(`進化成功！${nextName}（擲出站立，再行動一回合！）`)
     return
   }
 
   logs.value.unshift(
-    `R${roundNo.value}｜${unit.actionNum}號 進化成功！成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 +1，夥伴亦可借用，擲出【${orientLabel}】結束回合）。`
+    `R${roundNo.value}｜${unit.actionNum}號 進化成功！成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 +1，擲出【${orientLabel}】結束回合）。`
   )
   showToast(`進化成功！${nextName}（HP +30、能量骰 +1）`)
   advanceTurn()
@@ -349,6 +384,7 @@ function handleOrientationSelect(orient) {
   if (unit) unit.lastUsedMove = getMoveCooldownKey(move)
 
   if (move.isEvolutionCard) {
+    if (unit) unit.sealedMove = ''
     if (isEvoFailureExtraTurn(move, orient.key)) {
       unit.turnsTaken += 1
       logs.value.unshift(
@@ -391,14 +427,48 @@ function handleOrientationSelect(orient) {
     }
   })
 
-  const borrowNote = borrowPartnerDice.value ? '（＋借用夥伴骰）' : ''
   logs.value.unshift(
-    `R${roundNo.value}｜${unit.actionNum}號${borrowNote}→${target.actionNum}號「${move.name}」【${orient.label}】造成 ${dmg} 傷${blocked ? '〔無敵免疫！〕' : ''}${res.bonusLabel ? `（${res.bonusLabel}）` : ''}`
+    `R${roundNo.value}｜${unit.actionNum}號→${target.actionNum}號「${move.name}」【${orient.label}】造成 ${dmg} 傷${blocked ? '〔無敵免疫！〕' : ''}${res.bonusLabel ? `（${res.bonusLabel}）` : ''}`
   )
 
   checkKo(target)
   target.effects = target.effects.filter((e) => e.vsNum !== unit.actionNum)
+  if (phase.value === 'battle' && res.sealMove && !target.ko && target.hp > 0) {
+    sealPrompt.value = {
+      attackerNum: unit.actionNum,
+      targetNum: target.actionNum,
+      attackerOwner: unit.owner,
+    }
+    showToast('封鎖效果發動！請選擇要封鎖的對手招式')
+    return
+  }
   if (phase.value === 'battle') advanceTurn()
+}
+
+const sealTargetUnit = computed(() =>
+  sealPrompt.value ? allUnits.value.find((u) => u.actionNum === sealPrompt.value.targetNum) || null : null
+)
+
+function onSealSelect(mv) {
+  const info = sealPrompt.value
+  sealPrompt.value = null
+  if (!info) return
+  const target = allUnits.value.find((u) => u.actionNum === info.targetNum)
+  if (target) target.sealedMove = getMoveCooldownKey(mv)
+  playClick()
+  logs.value.unshift(
+    `R${roundNo.value}｜${info.attackerNum}號 封鎖了 ${info.targetNum}號 的「${mv.name}」！（下回合禁用）`
+  )
+  showToast(`已封鎖對手招式「${mv.name}」！`)
+  advanceTurn()
+}
+
+function onSealSkip() {
+  const info = sealPrompt.value
+  sealPrompt.value = null
+  if (!info) return
+  showToast('無可封鎖招式，結束回合')
+  advanceTurn()
 }
 
 function adjustHp(unit, delta) {
@@ -412,6 +482,7 @@ function resetSecret() {
   secretSide.value = 'A'
   secretRevealed.value = true
   zoomedMove.value = null
+  sealPrompt.value = null
   declaredTargetNum.value = null
   phase.value = 'secret'
 }
@@ -455,7 +526,7 @@ function resetSecret() {
           <div>
             <h2>暗選 2 隻寶可夢（目前輪到：{{ secretSide === 'A' ? t('trainerA') : t('trainerB') }}）</h2>
             <p class="secret-sub">
-              你的兩隻寶可夢行動號碼為：<strong>{{ actionNumbersFor(secretSide).join('號 & ') }}號</strong>。各選 4 張招式卡（進化組兩階段各 4 張）及 3 顆基礎能量骰。
+              你的兩隻寶可夢行動號碼為：<strong>{{ actionNumbersFor(secretSide).join('號 & ') }}號</strong>。各選 4 張招式卡（進化組兩階段各 4 張）。
             </p>
           </div>
           <div class="head-btns">
@@ -495,93 +566,116 @@ function resetSecret() {
                   <button type="button" class="mini-btn" @click="openPicker(idx)">更換</button>
                 </div>
 
-                <div v-if="slot.fighter.canEvolve" class="evo-toggle-box">
-                  <div class="evo-toggle-copy">
-                    <strong>是否使用進化套組？</strong>
-                    <small>全部招式（含 ESW）皆可選；只有「進化！」需開啟才能勾選</small>
+                <div v-if="slot.movesCollapsed" class="collapsed-summary">
+                  <div class="sum-row">
+                    <span class="sum-lbl">已選招式：</span>
+                    <div class="sum-pills">
+                      <span v-for="mv in unitMovesByStage(slot, 0)" :key="mv.code || mv.name" class="sum-chip">
+                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                        <em class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</em>
+                      </span>
+                    </div>
                   </div>
-                  <div class="segmented mini-seg">
-                    <button type="button" :class="{ active: !slot.useEvoSet }" @click="setSlotEvoSet(slot, false)">
-                      不使用
-                    </button>
-                    <button type="button" :class="{ active: slot.useEvoSet }" @click="setSlotEvoSet(slot, true)">
-                      使用
-                    </button>
+                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[0]" class="sum-row">
+                    <span class="sum-lbl evo">一階「{{ slot.fighter.evolutionLine[0].name }}」：</span>
+                    <div class="sum-pills">
+                      <span v-for="mv in unitMovesByStage(slot, 1)" :key="mv.code || mv.name" class="sum-chip evo">
+                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                        <em class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</em>
+                      </span>
+                    </div>
                   </div>
+                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[1]" class="sum-row">
+                    <span class="sum-lbl evo">完全「{{ slot.fighter.evolutionLine[1].name }}」：</span>
+                    <div class="sum-pills">
+                      <span v-for="mv in unitMovesByStage(slot, 2)" :key="mv.code || mv.name" class="sum-chip evo">
+                        {{ mv.name }} <em class="mono">{{ mv.damage }}</em>
+                      </span>
+                    </div>
+                  </div>
+                  <button type="button" class="mini-btn edit-moves-btn" @click="slot.movesCollapsed = false">
+                    編輯招式
+                  </button>
                 </div>
 
-                <div class="sub-cfg">
-                  <div class="cfg-lbl">基礎招式卡（{{ slot.baseMoves.length }}/4）：</div>
-                  <div class="chip-row">
-                    <button
-                      v-for="(mv, mIdx) in slot.fighter.moves"
-                      :key="mv.code || mv.name"
-                      type="button"
-                      class="move-chip"
-                      :class="{
-                        active: slot.baseMoves.includes(mIdx),
-                        'is-evo-card': mv.isEvolutionCard,
-                        'is-locked': isEvoMoveLocked(mv, slot.useEvoSet),
-                      }"
-                      @click="toggleMove(slot, 'baseMoves', mIdx)"
-                    >
-                      {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
-                      <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
-                    </button>
+                <template v-else>
+                  <div v-if="slot.fighter.canEvolve" class="evo-toggle-box">
+                    <div class="evo-toggle-copy">
+                      <strong>是否使用進化套組？</strong>
+                      <small>全部招式（含 ESW）皆可選；只有「進化！」需開啟才能勾選</small>
+                    </div>
+                    <div class="segmented mini-seg">
+                      <button type="button" :class="{ active: !slot.useEvoSet }" @click="setSlotEvoSet(slot, false)">
+                        不使用
+                      </button>
+                      <button type="button" :class="{ active: slot.useEvoSet }" @click="setSlotEvoSet(slot, true)">
+                        使用
+                      </button>
+                    </div>
                   </div>
-                </div>
 
-                <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[0]" class="sub-cfg evo-box">
-                  <div class="cfg-lbl">
-                    一階進化（{{ slot.fighter.evolutionLine[0].name }}，{{ slot.evo1Moves.length }}/4）：
+                  <div class="sub-cfg">
+                    <div class="cfg-lbl">基礎招式卡（{{ slot.baseMoves.length }}/4）：</div>
+                    <div class="chip-row">
+                      <button
+                        v-for="(mv, mIdx) in slot.fighter.moves"
+                        :key="mv.code || mv.name"
+                        type="button"
+                        class="move-chip"
+                        :class="{
+                          active: slot.baseMoves.includes(mIdx),
+                          'is-evo-card': mv.isEvolutionCard,
+                          'is-locked': isEvoMoveLocked(mv, slot.useEvoSet),
+                        }"
+                        @click="toggleMove(slot, 'baseMoves', mIdx)"
+                      >
+                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                        <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
+                      </button>
+                    </div>
                   </div>
-                  <div class="chip-row">
-                    <button
-                      v-for="(mv, mIdx) in slot.fighter.evolutionLine[0].moves"
-                      :key="mv.code || mv.name"
-                      type="button"
-                      class="move-chip"
-                      :class="{ active: slot.evo1Moves.includes(mIdx), 'is-evo-card': mv.isEvolutionCard }"
-                      @click="toggleMove(slot, 'evo1Moves', mIdx)"
-                    >
-                      {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
-                      <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
-                    </button>
-                  </div>
-                </div>
 
-                <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[1]" class="sub-cfg evo-box">
-                  <div class="cfg-lbl">
-                    完全進化（{{ slot.fighter.evolutionLine[1].name }}，{{ slot.evo2Moves.length }}/4）：
+                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[0]" class="sub-cfg evo-box">
+                    <div class="cfg-lbl">
+                      一階進化（{{ slot.fighter.evolutionLine[0].name }}，{{ slot.evo1Moves.length }}/4）：
+                    </div>
+                    <div class="chip-row">
+                      <button
+                        v-for="(mv, mIdx) in slot.fighter.evolutionLine[0].moves"
+                        :key="mv.code || mv.name"
+                        type="button"
+                        class="move-chip"
+                        :class="{ active: slot.evo1Moves.includes(mIdx), 'is-evo-card': mv.isEvolutionCard }"
+                        @click="toggleMove(slot, 'evo1Moves', mIdx)"
+                      >
+                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                        <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
+                      </button>
+                    </div>
                   </div>
-                  <div class="chip-row">
-                    <button
-                      v-for="(mv, mIdx) in slot.fighter.evolutionLine[1].moves"
-                      :key="mv.code || mv.name"
-                      type="button"
-                      class="move-chip"
-                      :class="{ active: slot.evo2Moves.includes(mIdx) }"
-                      @click="toggleMove(slot, 'evo2Moves', mIdx)"
-                    >
-                      {{ mv.name }} <span class="mono">{{ mv.damage }}</span>
-                    </button>
-                  </div>
-                </div>
 
-                <div class="sub-cfg">
-                  <div class="cfg-lbl">能量骰：3 顆基礎<span v-if="slot.useEvoSet" class="evo-note"> ＋2 進化專用</span></div>
-                  <div class="dice-row">
-                    <select v-for="(_, di) in 3" :key="`b-${di}`" v-model="slot.energyDice[di]" class="dice-sel">
-                      <option v-for="dt in DICE_TYPES" :key="dt" :value="dt">{{ pickText(getType(dt).label) }}</option>
-                    </select>
-                    <template v-if="slot.useEvoSet">
-                      <span class="sep">|</span>
-                      <select v-for="(_, edi) in 2" :key="`e-${edi}`" v-model="slot.evoEnergyDice[edi]" class="dice-sel evo">
-                        <option v-for="dt in DICE_TYPES" :key="dt" :value="dt">{{ pickText(getType(dt).label) }}</option>
-                      </select>
-                    </template>
+                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[1]" class="sub-cfg evo-box">
+                    <div class="cfg-lbl">
+                      完全進化（{{ slot.fighter.evolutionLine[1].name }}，{{ slot.evo2Moves.length }}/4）：
+                    </div>
+                    <div class="chip-row">
+                      <button
+                        v-for="(mv, mIdx) in slot.fighter.evolutionLine[1].moves"
+                        :key="mv.code || mv.name"
+                        type="button"
+                        class="move-chip"
+                        :class="{ active: slot.evo2Moves.includes(mIdx) }"
+                        @click="toggleMove(slot, 'evo2Moves', mIdx)"
+                      >
+                        {{ mv.name }} <span class="mono">{{ mv.damage }}</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
+
+                  <button type="button" class="btn btn-primary btn-sm collapse-done-btn" @click="slot.movesCollapsed = true">
+                    ✓ 確認招式並收合
+                  </button>
+                </template>
               </div>
             </article>
           </div>
@@ -602,10 +696,7 @@ function resetSecret() {
         <section class="panel player-half side-b is-flipped">
           <div class="half-head">
             <span class="p-name">{{ t('trainerB') }}</span>
-            <label v-if="activeUnit?.owner === 'B' && getPartner(activeUnit)" class="borrow-pill">
-              <input v-model="borrowPartnerDice" type="checkbox" />
-              <span>借夥伴骰</span>
-            </label>
+            <span v-if="activeUnit?.owner === 'A' && !declaredTargetNum" class="pill pill-target-hint">點選敵方欄位鎖定目標</span>
           </div>
 
           <div class="dbl-pair">
@@ -615,23 +706,17 @@ function resetSecret() {
               class="unit-box"
               :class="{
                 'is-acting': u.actionNum === currentActionNum && phase === 'battle',
+                'is-selectable-target': canBeTargeted(u),
                 'is-target': declaredTargetNum === u.actionNum,
                 'is-ko': u.ko,
               }"
+              @click="selectTarget(u)"
             >
               <div class="u-head">
                 <span class="num-badge mono">{{ u.actionNum }}號</span>
                 <span v-if="u.evoStage > 0" class="pill pill-evo">{{ getStageLabel(u.evoStage) }}</span>
                 <span class="pill" :class="diceCountFor(u) === 2 ? 'pill-warn' : 'pill-soft'">{{ diceCountFor(u) }}骰</span>
-                <button
-                  v-if="activeUnit && activeUnit.owner === 'A' && !u.ko"
-                  type="button"
-                  class="pill tgt-btn"
-                  :class="declaredTargetNum === u.actionNum ? 'pill-danger' : 'pill-dark'"
-                  @click="declaredTargetNum = u.actionNum"
-                >
-                  {{ declaredTargetNum === u.actionNum ? '✓目標' : '選目標' }}
-                </button>
+                <span v-if="declaredTargetNum === u.actionNum" class="pill tgt-pill">✓ 攻擊目標</span>
               </div>
 
               <div class="u-core">
@@ -642,7 +727,7 @@ function resetSecret() {
                   <div class="hp-row">
                     <span class="mono">{{ u.ko ? 'KO' : `${u.hp}/${u.maxHp}` }}</span>
                     <div class="mini-hp">
-                      <button type="button" @click="adjustHp(u, -10)">-10</button>
+                      <button type="button" @click.stop="adjustHp(u, -10)">-10</button>
                     </div>
                   </div>
                 </div>
@@ -659,22 +744,27 @@ function resetSecret() {
                     :key="mv.code || mv.name"
                     type="button"
                     class="move-btn"
-                    :class="{ 'is-evo-btn': mv.isEvolutionCard, 'is-cooldown': isUnitMoveOnCooldown(u, mv) }"
-                    :disabled="isUnitMoveOnCooldown(u, mv)"
-                    @click="openMoveCard(u, mv)"
+                    :class="{
+                      'is-evo-btn': mv.isEvolutionCard,
+                      'is-sealed': isUnitMoveSealed(u, mv),
+                      'is-cooldown': !isUnitMoveSealed(u, mv) && isUnitMoveOnCooldown(u, mv),
+                    }"
+                    :disabled="!!sealPrompt || isUnitMoveBlocked(u, mv)"
+                    @click.stop="openMoveCard(u, mv)"
                   >
                     <span>{{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}</span>
-                    <span v-if="isUnitMoveOnCooldown(u, mv)" class="cd-tag">冷卻中</span>
+                    <span v-if="isUnitMoveSealed(u, mv)" class="seal-tag">已封鎖</span>
+                    <span v-else-if="isUnitMoveOnCooldown(u, mv)" class="cd-tag">冷卻中</span>
                     <span v-else class="mono mv-dmg">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
                   </button>
                 </div>
                 <button
-                  v-if="allUnitMovesOnCooldown(u)"
+                  v-if="!sealPrompt && allUnitMovesBlocked(u)"
                   type="button"
                   class="mini-btn cd-skip-btn"
-                  @click="skipUnitCooldownTurn(u)"
+                  @click.stop="skipUnitCooldownTurn(u)"
                 >
-                  所有招式冷卻中，跳過回合
+                  所有招式無法使用，跳過回合
                 </button>
               </template>
             </article>
@@ -704,10 +794,7 @@ function resetSecret() {
         <section class="panel player-half side-a">
           <div class="half-head">
             <span class="p-name">{{ t('trainerA') }}</span>
-            <label v-if="activeUnit?.owner === 'A' && getPartner(activeUnit)" class="borrow-pill">
-              <input v-model="borrowPartnerDice" type="checkbox" />
-              <span>借夥伴骰</span>
-            </label>
+            <span v-if="activeUnit?.owner === 'B' && !declaredTargetNum" class="pill pill-target-hint">點選敵方欄位鎖定目標</span>
           </div>
 
           <div class="dbl-pair">
@@ -717,23 +804,17 @@ function resetSecret() {
               class="unit-box"
               :class="{
                 'is-acting': u.actionNum === currentActionNum && phase === 'battle',
+                'is-selectable-target': canBeTargeted(u),
                 'is-target': declaredTargetNum === u.actionNum,
                 'is-ko': u.ko,
               }"
+              @click="selectTarget(u)"
             >
               <div class="u-head">
                 <span class="num-badge mono">{{ u.actionNum }}號</span>
                 <span v-if="u.evoStage > 0" class="pill pill-evo">{{ getStageLabel(u.evoStage) }}</span>
                 <span class="pill" :class="diceCountFor(u) === 2 ? 'pill-warn' : 'pill-soft'">{{ diceCountFor(u) }}骰</span>
-                <button
-                  v-if="activeUnit && activeUnit.owner === 'B' && !u.ko"
-                  type="button"
-                  class="pill tgt-btn"
-                  :class="declaredTargetNum === u.actionNum ? 'pill-danger' : 'pill-dark'"
-                  @click="declaredTargetNum = u.actionNum"
-                >
-                  {{ declaredTargetNum === u.actionNum ? '✓目標' : '選目標' }}
-                </button>
+                <span v-if="declaredTargetNum === u.actionNum" class="pill tgt-pill">✓ 攻擊目標</span>
               </div>
 
               <div class="u-core">
@@ -744,7 +825,7 @@ function resetSecret() {
                   <div class="hp-row">
                     <span class="mono">{{ u.ko ? 'KO' : `${u.hp}/${u.maxHp}` }}</span>
                     <div class="mini-hp">
-                      <button type="button" @click="adjustHp(u, -10)">-10</button>
+                      <button type="button" @click.stop="adjustHp(u, -10)">-10</button>
                     </div>
                   </div>
                 </div>
@@ -761,22 +842,27 @@ function resetSecret() {
                     :key="mv.code || mv.name"
                     type="button"
                     class="move-btn"
-                    :class="{ 'is-evo-btn': mv.isEvolutionCard, 'is-cooldown': isUnitMoveOnCooldown(u, mv) }"
-                    :disabled="isUnitMoveOnCooldown(u, mv)"
-                    @click="openMoveCard(u, mv)"
+                    :class="{
+                      'is-evo-btn': mv.isEvolutionCard,
+                      'is-sealed': isUnitMoveSealed(u, mv),
+                      'is-cooldown': !isUnitMoveSealed(u, mv) && isUnitMoveOnCooldown(u, mv),
+                    }"
+                    :disabled="!!sealPrompt || isUnitMoveBlocked(u, mv)"
+                    @click.stop="openMoveCard(u, mv)"
                   >
                     <span>{{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}</span>
-                    <span v-if="isUnitMoveOnCooldown(u, mv)" class="cd-tag">冷卻中</span>
+                    <span v-if="isUnitMoveSealed(u, mv)" class="seal-tag">已封鎖</span>
+                    <span v-else-if="isUnitMoveOnCooldown(u, mv)" class="cd-tag">冷卻中</span>
                     <span v-else class="mono mv-dmg">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
                   </button>
                 </div>
                 <button
-                  v-if="allUnitMovesOnCooldown(u)"
+                  v-if="!sealPrompt && allUnitMovesBlocked(u)"
                   type="button"
                   class="mini-btn cd-skip-btn"
-                  @click="skipUnitCooldownTurn(u)"
+                  @click.stop="skipUnitCooldownTurn(u)"
                 >
-                  所有招式冷卻中，跳過回合
+                  所有招式無法使用，跳過回合
                 </button>
               </template>
             </article>
@@ -810,6 +896,16 @@ function resetSecret() {
       @evolve-success="handleEvolveSuccess"
       @select-orientation="handleOrientationSelect"
       @cancel="zoomedMove = null"
+    />
+
+    <SealMoveModal
+      :open="!!sealPrompt"
+      :target-fighter="sealTargetUnit ? unitDisplay(sealTargetUnit) : null"
+      :moves="sealTargetUnit ? getActiveMoves(sealTargetUnit) : []"
+      :cooldown-move-key="sealTargetUnit?.lastUsedMove || ''"
+      :rotated="sealPrompt?.attackerOwner === 'B'"
+      @select="onSealSelect"
+      @skip="onSealSkip"
     />
   </main>
 </template>
@@ -1275,6 +1371,101 @@ function resetSecret() {
   width: 100%;
   background: #ffe9c7;
   color: #7c4400;
+}
+.collapsed-summary {
+  margin-top: 8px;
+  background: #ffffff;
+  border: 1.5px solid var(--line-strong);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sum-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.sum-lbl {
+  font-size: 10.5px;
+  font-weight: 800;
+  color: var(--sub);
+}
+.sum-lbl.evo {
+  color: #5b2d96;
+}
+.sum-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.sum-chip {
+  font-size: 10.5px;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  border: 1px solid rgba(31, 31, 29, 0.2);
+}
+.sum-chip.evo {
+  background: #f2e8ff;
+  border-color: #b48ae6;
+  color: #421a75;
+}
+.sum-chip em {
+  font-style: normal;
+  margin-left: 3px;
+  opacity: 0.8;
+}
+.edit-moves-btn {
+  align-self: flex-end;
+}
+.collapse-done-btn {
+  width: 100%;
+  margin-top: 8px;
+}
+.pill-target-hint {
+  background: #ffe5e5;
+  color: #a82222;
+  font-size: 11px;
+  font-weight: 800;
+}
+.unit-box.is-selectable-target {
+  cursor: pointer;
+  border: 2px dashed rgba(229, 57, 53, 0.55);
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background 0.12s ease;
+}
+.unit-box.is-selectable-target:hover {
+  background: rgba(255, 240, 240, 0.96);
+  box-shadow: 0 4px 12px rgba(229, 57, 53, 0.16);
+}
+.unit-box.is-target {
+  border: 2px solid #e53935;
+  box-shadow: 0 0 0 3px #e53935;
+  background: rgba(255, 238, 238, 0.98);
+}
+.tgt-pill {
+  margin-left: auto;
+  background: #e53935;
+  color: #fff;
+  font-size: 10.5px;
+  font-weight: 900;
+}
+.move-btn.is-sealed {
+  opacity: 0.62;
+  background: #f4ebff;
+  border-color: #8445c4;
+  border-style: dashed;
+  cursor: not-allowed;
+}
+.seal-tag {
+  font-size: 10.5px;
+  font-weight: 900;
+  color: #ffffff;
+  background: #6b33a8;
+  padding: 2px 6px;
+  border-radius: 999px;
 }
 
 @media (max-width: 720px) {
