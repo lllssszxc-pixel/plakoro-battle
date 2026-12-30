@@ -131,6 +131,7 @@ function allSlotMovesBlocked(slot) {
 
 function skipCooldownTurn(side) {
   if (phase.value !== 'battle' || currentTurnSide.value !== side) return
+  pushHistory()
   const slot = side === 'A' ? activeA.value : activeB.value
   if (slot) {
     slot.lastUsedMove = ''
@@ -181,6 +182,88 @@ const boutFinished = ref(false)
 const boutResultText = ref('')
 const battleWinner = ref('')
 const logs = ref([])
+const history = ref([])
+
+function snapshotSlots(arr) {
+  return arr.map((s) => ({
+    evoStage: s.evoStage,
+    lastUsedMove: s.lastUsedMove,
+    sealedMove: s.sealedMove,
+    hp: s.hp,
+    maxHp: s.maxHp,
+    ko: s.ko,
+    effects: [...(s.effects || [])],
+    result: s.result,
+  }))
+}
+
+function applySlotSnapshot(arr, snap) {
+  snap.forEach((st, i) => {
+    if (!arr[i]) return
+    arr[i].evoStage = st.evoStage
+    arr[i].lastUsedMove = st.lastUsedMove
+    arr[i].sealedMove = st.sealedMove
+    arr[i].hp = st.hp
+    arr[i].maxHp = st.maxHp
+    arr[i].ko = st.ko
+    arr[i].effects = [...st.effects]
+    arr[i].result = st.result
+  })
+}
+
+function pushHistory() {
+  history.value.push({
+    phase: phase.value,
+    currentTurnSide: currentTurnSide.value,
+    turnsTakenA: turnsTakenA.value,
+    turnsTakenB: turnsTakenB.value,
+    pendingBonusAttack: pendingBonusAttack.value,
+    boutIndex: boutIndex.value,
+    activeIdxA: activeIdxA.value,
+    activeIdxB: activeIdxB.value,
+    roundNo: roundNo.value,
+    scoreA: scoreA.value,
+    scoreB: scoreB.value,
+    needSwitchSide: needSwitchSide.value,
+    boutFinished: boutFinished.value,
+    boutResultText: boutResultText.value,
+    battleWinner: battleWinner.value,
+    selectedTargetSide: selectedTargetSide.value,
+    logs: [...logs.value],
+    teamA: snapshotSlots(teamA.value),
+    teamB: snapshotSlots(teamB.value),
+  })
+  if (history.value.length > 60) history.value.shift()
+}
+
+function undoLastAction() {
+  const prev = history.value.pop()
+  if (!prev) return
+  zoomedMove.value = null
+  sealPrompt.value = null
+  switchModalSide.value = null
+  phase.value = prev.phase
+  currentTurnSide.value = prev.currentTurnSide
+  turnsTakenA.value = prev.turnsTakenA
+  turnsTakenB.value = prev.turnsTakenB
+  pendingBonusAttack.value = prev.pendingBonusAttack
+  boutIndex.value = prev.boutIndex
+  activeIdxA.value = prev.activeIdxA
+  activeIdxB.value = prev.activeIdxB
+  roundNo.value = prev.roundNo
+  scoreA.value = prev.scoreA
+  scoreB.value = prev.scoreB
+  needSwitchSide.value = prev.needSwitchSide
+  boutFinished.value = prev.boutFinished
+  boutResultText.value = prev.boutResultText
+  battleWinner.value = prev.battleWinner
+  selectedTargetSide.value = prev.selectedTargetSide
+  logs.value = prev.logs
+  applySlotSnapshot(teamA.value, prev.teamA)
+  applySlotSnapshot(teamB.value, prev.teamB)
+  playClick()
+  showToast('已回到上一個動作前的狀態')
+}
 
 const activeRosterRef = () => (secretSide.value === 'A' ? rosterA : rosterB)
 const activeLeadRef = () => (secretSide.value === 'A' ? leadA : leadB)
@@ -363,6 +446,7 @@ function launchBattle() {
   boutFinished.value = false
   boutResultText.value = ''
   battleWinner.value = ''
+  history.value = []
   activeIdxA.value = isGauntlet.value ? leadA.value : 0
   activeIdxB.value = isGauntlet.value ? leadB.value : 0
   logs.value = [
@@ -480,6 +564,7 @@ function advanceTurn(actingSide) {
 function handleMoveFail() {
   const { side, move } = zoomedMove.value
   zoomedMove.value = null
+  pushHistory()
   const slot = side === 'A' ? activeA.value : activeB.value
   if (slot) slot.lastUsedMove = ''
   logs.value.unshift(`R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'}「${move.name}」能量不夠，招式失敗！`)
@@ -495,6 +580,7 @@ function handleEvolveSuccess(payload) {
   if (!slot) return
   const nextEv = getNextStageInfo(slot.fighter, slot.evoStage || 0)
   if (!nextEv) return
+  pushHistory()
   const nextName = getNextStageName(slot.fighter, slot.evoStage || 0, pickText)
   slot.evoStage = (slot.evoStage || 0) + 1
   slot.maxHp = nextEv.maxHp
@@ -524,6 +610,7 @@ function handleEvolveSuccess(payload) {
 function handleOrientationSelect(orient) {
   const { side, move } = zoomedMove.value
   zoomedMove.value = null
+  pushHistory()
   playRoll()
 
   const isA = side === 'A'
@@ -603,6 +690,7 @@ function onSealSkip() {
 function chooseKoReplacement(side, idx) {
   const slot = (side === 'A' ? teamA : teamB).value[idx]
   if (!slot || slot.ko) return
+  pushHistory()
   if (side === 'A') activeIdxA.value = idx
   else activeIdxB.value = idx
   needSwitchSide.value = null
@@ -617,6 +705,7 @@ function doVoluntarySwitch(side, nextIdx) {
   const inSlot = team[nextIdx]
   if (!inSlot || inSlot.ko) return
 
+  pushHistory()
   outSlot.effects = []
   outSlot.lastUsedMove = ''
   outSlot.sealedMove = ''
@@ -638,6 +727,7 @@ function doVoluntarySwitch(side, nextIdx) {
 }
 
 function nextBout3on3() {
+  pushHistory()
   if (boutIndex.value >= 2) {
     phase.value = 'finished'
     battleWinner.value =
@@ -660,6 +750,7 @@ function nextBout3on3() {
 }
 
 function adjustHp(side, delta) {
+  pushHistory()
   const slot = side === 'A' ? activeA.value : activeB.value
   slot.hp = Math.max(0, Math.min(slot.maxHp, slot.hp + delta))
   checkKoState()
@@ -968,7 +1059,14 @@ function resetToSecret() {
 
           <div class="mid-btns">
             <button type="button" class="mini-btn" @click="logOpen = true">紀錄</button>
-            <button type="button" class="mini-btn" @click="resetToSecret">重來</button>
+            <button
+              type="button"
+              class="mini-btn"
+              :disabled="history.length === 0"
+              @click="undoLastAction"
+            >
+              上一動作
+            </button>
           </div>
         </div>
 
@@ -1292,6 +1390,10 @@ function resetToSecret() {
   font-size: 12px;
   font-weight: 800;
   background: rgba(236, 234, 227, 0.96);
+}
+.mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .move-chips {
   display: flex;

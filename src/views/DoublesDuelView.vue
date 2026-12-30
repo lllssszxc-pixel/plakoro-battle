@@ -97,6 +97,7 @@ function allUnitMovesBlocked(unit) {
 
 function skipUnitCooldownTurn(unit) {
   if (phase.value !== 'battle' || unit.actionNum !== currentActionNum.value) return
+  pushHistory()
   unit.lastUsedMove = ''
   unit.sealedMove = ''
   logs.value.unshift(`R${roundNo.value}｜${unit.actionNum}號 所有招式無法使用，跳過回合`)
@@ -120,6 +121,69 @@ const sealPrompt = ref(null) // { attackerNum, targetNum, attackerOwner }
 const logOpen = ref(false)
 const winnerText = ref('')
 const logs = ref([])
+const history = ref([])
+
+function snapshotUnits(arr) {
+  return arr.map((u) =>
+    u
+      ? {
+          evoStage: u.evoStage,
+          lastUsedMove: u.lastUsedMove,
+          sealedMove: u.sealedMove,
+          hp: u.hp,
+          maxHp: u.maxHp,
+          ko: u.ko,
+          turnsTaken: u.turnsTaken,
+          effects: (u.effects || []).map((e) => ({ ...e })),
+        }
+      : null
+  )
+}
+
+function applyUnitsSnapshot(arr, snap) {
+  snap.forEach((st, i) => {
+    if (!arr[i] || !st) return
+    arr[i].evoStage = st.evoStage
+    arr[i].lastUsedMove = st.lastUsedMove
+    arr[i].sealedMove = st.sealedMove
+    arr[i].hp = st.hp
+    arr[i].maxHp = st.maxHp
+    arr[i].ko = st.ko
+    arr[i].turnsTaken = st.turnsTaken
+    arr[i].effects = st.effects.map((e) => ({ ...e }))
+  })
+}
+
+function pushHistory() {
+  history.value.push({
+    phase: phase.value,
+    currentActionNum: currentActionNum.value,
+    roundNo: roundNo.value,
+    declaredTargetNum: declaredTargetNum.value,
+    winnerText: winnerText.value,
+    logs: [...logs.value],
+    slotsA: snapshotUnits(slotsA.value),
+    slotsB: snapshotUnits(slotsB.value),
+  })
+  if (history.value.length > 60) history.value.shift()
+}
+
+function undoLastAction() {
+  const prev = history.value.pop()
+  if (!prev) return
+  zoomedMove.value = null
+  sealPrompt.value = null
+  phase.value = prev.phase
+  currentActionNum.value = prev.currentActionNum
+  roundNo.value = prev.roundNo
+  declaredTargetNum.value = prev.declaredTargetNum
+  winnerText.value = prev.winnerText
+  logs.value = prev.logs
+  applyUnitsSnapshot(slotsA.value, prev.slotsA)
+  applyUnitsSnapshot(slotsB.value, prev.slotsB)
+  playClick()
+  showToast('已回到上一個動作前的狀態')
+}
 
 const activeSlotsRef = () => (secretSide.value === 'A' ? slotsA : slotsB)
 const currentSlots = computed(() => (secretSide.value === 'A' ? slotsA.value : slotsB.value))
@@ -265,6 +329,7 @@ function startBattle() {
   roundNo.value = 1
   declaredTargetNum.value = null
   sealPrompt.value = null
+  history.value = []
   winnerText.value = ''
   logs.value = [
     `雙打開打！${firstPlayer.value === 'A' ? '玩家 A' : '玩家 B'} 先攻（1・3號）。首回合 1・2・3號 為 2 顆能量骰，只有 4號 滿骰 3 顆！`,
@@ -360,6 +425,7 @@ function checkKo(unit) {
 function handleMoveFail() {
   const { unit, move } = zoomedMove.value
   zoomedMove.value = null
+  pushHistory()
   if (unit) unit.lastUsedMove = ''
   logs.value.unshift(`R${roundNo.value}｜${unit.actionNum}號「${move.name}」能量不夠，招式失敗！`)
   showToast('能量不夠，招式失敗！回合結束')
@@ -372,6 +438,7 @@ function handleEvolveSuccess(payload) {
   if (!unit) return
   const nextEv = getNextStageInfo(unit.fighter, unit.evoStage || 0)
   if (!nextEv) return
+  pushHistory()
   const nextName = getNextStageName(unit.fighter, unit.evoStage || 0, pickText)
   unit.evoStage = (unit.evoStage || 0) + 1
   unit.maxHp = nextEv.maxHp
@@ -400,6 +467,7 @@ function handleEvolveSuccess(payload) {
 function handleOrientationSelect(orient) {
   const { unit, move } = zoomedMove.value
   zoomedMove.value = null
+  pushHistory()
   playRoll()
 
   if (unit) unit.lastUsedMove = getMoveCooldownKey(move)
@@ -493,6 +561,7 @@ function onSealSkip() {
 }
 
 function adjustHp(unit, delta) {
+  pushHistory()
   unit.hp = Math.max(0, Math.min(unit.maxHp, unit.hp + delta))
   checkKo(unit)
 }
@@ -728,7 +797,14 @@ function resetSecret() {
           <div class="mid-btns">
             <span v-if="phase === 'finished'" class="pill pill-lime">{{ winnerText }}</span>
             <button type="button" class="mini-btn" @click="logOpen = true">紀錄</button>
-            <button type="button" class="mini-btn" @click="resetSecret">重來</button>
+            <button
+              type="button"
+              class="mini-btn"
+              :disabled="history.length === 0"
+              @click="undoLastAction"
+            >
+              上一動作
+            </button>
           </div>
         </div>
 
@@ -895,6 +971,10 @@ function resetSecret() {
   background: rgba(236, 234, 227, 0.96);
   font-size: 12px;
   font-weight: 800;
+}
+.mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .secret-card {
   padding: 20px;

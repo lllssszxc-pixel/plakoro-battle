@@ -65,6 +65,56 @@ const roundNo = ref(1)
 const winnerText = ref('')
 const battleLog = ref([])
 const logOpen = ref(false)
+const history = ref([])
+
+function pushHistory() {
+  history.value.push({
+    phase: phase.value,
+    evoStageA: evoStageA.value,
+    evoStageB: evoStageB.value,
+    lastMoveA: lastMoveA.value,
+    lastMoveB: lastMoveB.value,
+    sealedMoveA: sealedMoveA.value,
+    sealedMoveB: sealedMoveB.value,
+    maxHpA: maxHpA.value,
+    maxHpB: maxHpB.value,
+    hpA: hpA.value,
+    hpB: hpB.value,
+    turnsA: turnsA.value,
+    turnsB: turnsB.value,
+    currentTurn: currentTurn.value,
+    roundNo: roundNo.value,
+    winnerText: winnerText.value,
+    battleLog: [...battleLog.value],
+  })
+  if (history.value.length > 60) history.value.shift()
+}
+
+function undoLastAction() {
+  const prev = history.value.pop()
+  if (!prev) return
+  zoomedMove.value = null
+  sealPrompt.value = null
+  phase.value = prev.phase
+  evoStageA.value = prev.evoStageA
+  evoStageB.value = prev.evoStageB
+  lastMoveA.value = prev.lastMoveA
+  lastMoveB.value = prev.lastMoveB
+  sealedMoveA.value = prev.sealedMoveA
+  sealedMoveB.value = prev.sealedMoveB
+  maxHpA.value = prev.maxHpA
+  maxHpB.value = prev.maxHpB
+  hpA.value = prev.hpA
+  hpB.value = prev.hpB
+  turnsA.value = prev.turnsA
+  turnsB.value = prev.turnsB
+  currentTurn.value = prev.currentTurn
+  roundNo.value = prev.roundNo
+  winnerText.value = prev.winnerText
+  battleLog.value = prev.battleLog
+  playClick()
+  showToast('已回到上一個動作前的狀態')
+}
 
 const pickerOpen = ref(false)
 const movePickerOpen = ref(false)
@@ -139,6 +189,7 @@ function allMovesBlocked(side) {
 
 function skipCooldownTurn(side) {
   if (phase.value !== 'battle' || currentTurn.value !== side) return
+  pushHistory()
   if (side === 'A') {
     lastMoveA.value = ''
     sealedMoveA.value = ''
@@ -297,6 +348,7 @@ function confirmSecret() {
   currentTurn.value = firstPlayer.value
   roundNo.value = 1
   winnerText.value = ''
+  history.value = []
   battleLog.value = [
     `開打！${firstPlayer.value === 'A' ? t('trainerA') : t('trainerB')} 先攻（先攻首回合 2 顆能量骰，後續皆為 3 顆）`,
   ]
@@ -345,6 +397,7 @@ function handleMoveFail() {
   const acting = zoomedMove.value?.side
   const mvName = zoomedMove.value?.move?.name
   zoomedMove.value = null
+  pushHistory()
   if (acting === 'A') lastMoveA.value = ''
   else lastMoveB.value = ''
   battleLog.value.unshift(`R${roundNo.value}｜${acting === 'A' ? '玩家 A' : '玩家 B'}「${mvName}」能量不夠，招式失敗！換對方行動。`)
@@ -362,6 +415,7 @@ function handleEvolveSuccess(payload) {
   const nextEv = getNextStageInfo(baseFighter, stage)
   if (!nextEv) return
 
+  pushHistory()
   const nextName = getNextStageName(baseFighter, stage, pickText)
   if (isA) {
     evoStageA.value = stage + 1
@@ -399,6 +453,7 @@ function handleEvolveSuccess(payload) {
 function handleOrientationSelect(orient) {
   const { side, move } = zoomedMove.value
   zoomedMove.value = null
+  pushHistory()
   playRoll()
 
   const isA = side === 'A'
@@ -479,6 +534,7 @@ function onSealSkip() {
 }
 
 function adjustHp(side, delta) {
+  pushHistory()
   if (side === 'A') hpA.value = Math.max(0, Math.min(maxHpA.value, hpA.value + delta))
   else hpB.value = Math.max(0, Math.min(maxHpB.value, hpB.value + delta))
   if (hpA.value === 0 || hpB.value === 0) {
@@ -702,7 +758,14 @@ function resetSecret() {
           <span class="pill pill-dark mono">R{{ roundNo }} · {{ currentTurn === 'A' ? '玩家 A 回合' : '玩家 B 回合' }}</span>
           <div class="mid-btns">
             <button type="button" class="mini-btn" @click="logOpen = !logOpen">紀錄 ({{ battleLog.length }})</button>
-            <button type="button" class="mini-btn" @click="resetSecret">重來</button>
+            <button
+              type="button"
+              class="mini-btn undo-btn"
+              :disabled="history.length === 0"
+              @click="undoLastAction"
+            >
+              上一動作
+            </button>
           </div>
           <span v-if="phase === 'finished'" class="pill pill-lime">{{ winnerText }}</span>
         </div>
@@ -848,6 +911,10 @@ function resetSecret() {
   background: rgba(236, 234, 227, 0.96);
   font-size: 12px;
   font-weight: 800;
+}
+.mini-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
 }
 .secret-card {
   padding: 22px;
