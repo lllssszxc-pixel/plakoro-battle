@@ -153,13 +153,45 @@ function skipUnitCooldownTurn(unit) {
   advanceTurn()
 }
 
-const slotsA = ref([null, null])
+const slotsA = ref([null, null]) // 先發（前）：index 0 對應第1個號碼，index 1 對應第2個號碼
 const slotsB = ref([null, null])
+const benchA = ref([null, null]) // 備戰（後）：index 0 對應第1個號碼，index 1 對應第2個號碼
+const benchB = ref([null, null])
 
-const pickerTargetIdx = ref(null)
-const movePickerIdx = ref(null)
+const pickerTarget = ref(null) // { zone: 'active' | 'bench', idx: 0 | 1 }
+const movePickerTarget = ref(null) // { zone: 'active' | 'bench', idx: 0 | 1 }
+const switchBenchPrompt = ref(null) // { mode: 'voluntary' | 'ko', unit }
+
+function getSlotByTarget(side, target) {
+  if (!target) return null
+  const arr =
+    target.zone === 'bench'
+      ? side === 'A'
+        ? benchA.value
+        : benchB.value
+      : side === 'A'
+        ? slotsA.value
+        : slotsB.value
+  return arr[target.idx] || null
+}
+
+function setSlotByTarget(side, target, val) {
+  if (!target) return
+  const arrRef =
+    target.zone === 'bench'
+      ? side === 'A'
+        ? benchA
+        : benchB
+      : side === 'A'
+        ? slotsA
+        : slotsB
+  const copy = [...arrRef.value]
+  copy[target.idx] = val
+  arrRef.value = copy
+}
+
 const movePickerSlot = computed(() =>
-  movePickerIdx.value !== null ? currentSlots.value[movePickerIdx.value] || null : null
+  movePickerTarget.value ? getSlotByTarget(secretSide.value, movePickerTarget.value) : null
 )
 const currentActionNum = ref(1) // 1 -> 2 -> 3 -> 4 -> 1...
 const roundNo = ref(1)
@@ -178,49 +210,27 @@ onBeforeUnmount(() => {
   if (cpuTimer) clearTimeout(cpuTimer)
 })
 
-function snapshotUnits(arr) {
-  return arr.map((u) =>
-    u
-      ? {
-          evoStage: u.evoStage,
-          lastUsedMove: u.lastUsedMove,
-          sealedMove: u.sealedMove,
-          hp: u.hp,
-          maxHp: u.maxHp,
-          ko: u.ko,
-          turnsTaken: u.turnsTaken,
-          diceMode: u.diceMode || 'optimal',
-          energyDice: cloneDiceList(u.energyDice || []),
-          bonusDice: cloneDiceList(u.bonusDice || []),
-          energyDelta: u.energyDelta || 0,
-          fixedOrient: u.fixedOrient || '',
-          blockCharDie: Boolean(u.blockCharDie),
-          switchReducedEnergy: Boolean(u.switchReducedEnergy),
-          effects: (u.effects || []).map((e) => ({ ...e })),
-        }
-      : null
-  )
+function cloneUnit(u) {
+  if (!u) return null
+  return {
+    ...u,
+    baseMoves: [...(u.baseMoves || [])],
+    evo1Moves: [...(u.evo1Moves || [])],
+    evo2Moves: [...(u.evo2Moves || [])],
+    diceMode: u.diceMode || 'optimal',
+    energyDice: cloneDiceList(u.energyDice || []),
+    bonusDice: cloneDiceList(u.bonusDice || []),
+    energyDelta: u.energyDelta || 0,
+    fixedOrient: u.fixedOrient || '',
+    blockCharDie: Boolean(u.blockCharDie),
+    switchReducedEnergy: Boolean(u.switchReducedEnergy),
+    effects: (u.effects || []).map((e) => ({ ...e })),
+    _pendingBonusDice: cloneDiceList(u._pendingBonusDice || []),
+  }
 }
 
-function applyUnitsSnapshot(arr, snap) {
-  snap.forEach((st, i) => {
-    if (!arr[i] || !st) return
-    arr[i].evoStage = st.evoStage
-    arr[i].lastUsedMove = st.lastUsedMove
-    arr[i].sealedMove = st.sealedMove
-    arr[i].hp = st.hp
-    arr[i].maxHp = st.maxHp
-    arr[i].ko = st.ko
-    arr[i].turnsTaken = st.turnsTaken
-    arr[i].diceMode = st.diceMode || 'optimal'
-    arr[i].energyDice = cloneDiceList(st.energyDice || [])
-    arr[i].bonusDice = cloneDiceList(st.bonusDice || [])
-    arr[i].energyDelta = st.energyDelta || 0
-    arr[i].fixedOrient = st.fixedOrient || ''
-    arr[i].blockCharDie = Boolean(st.blockCharDie)
-    arr[i].switchReducedEnergy = Boolean(st.switchReducedEnergy)
-    arr[i].effects = st.effects.map((e) => ({ ...e }))
-  })
+function snapshotUnits(arr) {
+  return arr.map((u) => cloneUnit(u))
 }
 
 function pushHistory() {
@@ -233,6 +243,8 @@ function pushHistory() {
     logs: [...logs.value],
     slotsA: snapshotUnits(slotsA.value),
     slotsB: snapshotUnits(slotsB.value),
+    benchA: snapshotUnits(benchA.value),
+    benchB: snapshotUnits(benchB.value),
   })
   if (history.value.length > 60) history.value.shift()
 }
@@ -247,6 +259,7 @@ function undoLastAction() {
   selectDicePrompt.value = null
   virtualRollPrompt.value = null
   switchRollPrompt.value = null
+  switchBenchPrompt.value = null
   selfEffectPrompt.value = null
   koReplacePrompt.value = null
   subPickerContext.value = null
@@ -256,14 +269,18 @@ function undoLastAction() {
   declaredTargetNum.value = prev.declaredTargetNum
   winnerText.value = prev.winnerText
   logs.value = prev.logs
-  applyUnitsSnapshot(slotsA.value, prev.slotsA)
-  applyUnitsSnapshot(slotsB.value, prev.slotsB)
+  slotsA.value = snapshotUnits(prev.slotsA)
+  slotsB.value = snapshotUnits(prev.slotsB)
+  benchA.value = snapshotUnits(prev.benchA || [null, null])
+  benchB.value = snapshotUnits(prev.benchB || [null, null])
   playClick()
   showToast('已回到上一個動作前的狀態')
 }
 
 const activeSlotsRef = () => (secretSide.value === 'A' ? slotsA : slotsB)
+const activeBenchRef = () => (secretSide.value === 'A' ? benchA : benchB)
 const currentSlots = computed(() => (secretSide.value === 'A' ? slotsA.value : slotsB.value))
+const currentBench = computed(() => (secretSide.value === 'A' ? benchA.value : benchB.value))
 
 const allUnits = computed(() => [...slotsA.value, ...slotsB.value].filter(Boolean))
 const orderedUnits = computed(() => [...allUnits.value].sort((a, b) => a.actionNum - b.actionNum))
@@ -279,30 +296,29 @@ function randomizeFirst() {
   showToast(`抽籤結果：${firstPlayer.value === 'A' ? labelA.value : labelB.value} 先攻（1號・3號）！`)
 }
 
-function openPicker(idx) {
-  pickerTargetIdx.value = idx
+function openPicker(zone, idx) {
+  pickerTarget.value = { zone, idx }
 }
 
 function onSelectFighter(fighter) {
-  if (pickerTargetIdx.value === null) return
-  const idx = pickerTargetIdx.value
-  activeSlotsRef().value[idx] = makeCharSlot(fighter, true)
-  pickerTargetIdx.value = null
-  movePickerIdx.value = idx
+  if (!pickerTarget.value) return
+  const target = { ...pickerTarget.value }
+  setSlotByTarget(secretSide.value, target, makeCharSlot(fighter, true))
+  pickerTarget.value = null
+  movePickerTarget.value = target
   playClick()
 }
 
-function openMovePicker(idx) {
-  if (!currentSlots.value[idx]) return
+function openMovePicker(zone, idx) {
+  if (!getSlotByTarget(secretSide.value, { zone, idx })) return
   playClick()
-  movePickerIdx.value = idx
+  movePickerTarget.value = { zone, idx }
 }
 
 function confirmMovePicker() {
-  if (movePickerIdx.value !== null && currentSlots.value[movePickerIdx.value]) {
-    currentSlots.value[movePickerIdx.value].movesCollapsed = true
-  }
-  movePickerIdx.value = null
+  const slot = movePickerSlot.value
+  if (slot) slot.movesCollapsed = true
+  movePickerTarget.value = null
   playClick()
 }
 
@@ -311,19 +327,21 @@ function refreshUnitOptimalDice(slot) {
   slot.energyDice = createOptimalDiceSet(slot.fighter, unitMovesByStage(slot, 0), 3)
 }
 
-function openSetupDiceConfig(idx) {
-  const slot = currentSlots.value[idx]
+function openSetupDiceConfig(zone, idx) {
+  const slot = getSlotByTarget(secretSide.value, { zone, idx })
   if (!slot) return
   playClick()
+  const posLbl = zone === 'bench' ? '備戰' : '先發'
   diceCfgModal.value = {
     context: 'setup',
+    zone,
     slotIdx: idx,
     fighter: slot.fighter,
     selectedMoves: unitMovesByStage(slot, 0),
     count: 3,
     mode: slot.diceMode || 'optimal',
     dice: cloneDiceList(slot.energyDice || []),
-    title: `${secretSide.value === 'A' ? labelA.value : labelB.value} · ${actionNumbersFor(secretSide.value)[idx]}號 ${pickText(slot.fighter.name)}`,
+    title: `${secretSide.value === 'A' ? labelA.value : labelB.value} · ${actionNumbersFor(secretSide.value)[idx]}號${posLbl} ${pickText(slot.fighter.name)}`,
     subtitle: '預設 3 顆能量骰；可選純屬性最佳配置或自定義 6 個骰面。',
     allowClose: true,
     confirmLabel: '✓ 確認能量骰配置',
@@ -335,7 +353,7 @@ function onDiceConfigConfirm(payload) {
   diceCfgModal.value = null
   if (!cfg) return
   if (cfg.context === 'setup') {
-    const slot = currentSlots.value[cfg.slotIdx]
+    const slot = getSlotByTarget(secretSide.value, { zone: cfg.zone || 'active', idx: cfg.slotIdx })
     if (slot) {
       slot.diceMode = payload.mode
       slot.energyDice = cloneDiceList(payload.dice)
@@ -374,8 +392,25 @@ function setSlotEvoSet(slot, val) {
 
 function swapOrderSetup() {
   const r = activeSlotsRef()
-  if (!r.value[0] && !r.value[1]) return
+  const b = activeBenchRef()
+  if (!r.value[0] && !r.value[1] && !b.value[0] && !b.value[1]) return
   r.value = [r.value[1], r.value[0]]
+  b.value = [b.value[1], b.value[0]]
+  playClick()
+}
+
+function swapPairFrontBack(idx) {
+  const r = activeSlotsRef()
+  const b = activeBenchRef()
+  const front = r.value[idx]
+  const back = b.value[idx]
+  if (!front && !back) return
+  const rCopy = [...r.value]
+  const bCopy = [...b.value]
+  rCopy[idx] = back
+  bCopy[idx] = front
+  r.value = rCopy
+  b.value = bCopy
   playClick()
 }
 
@@ -404,22 +439,24 @@ function toggleMove(slot, stageKey, mIdx) {
 function randomFillCurrent() {
   const pool = [...SELECTABLE_FIGHTERS].sort(() => Math.random() - 0.5)
   activeSlotsRef().value = [makeCharSlot(pool[0], true), makeCharSlot(pool[1], true)]
+  activeBenchRef().value = [makeCharSlot(pool[2], true), makeCharSlot(pool[3], true)]
   playClick()
-  showToast(`已為 ${secretSide.value === 'A' ? labelA.value : labelB.value} 隨機選出 2 隻寶可夢`)
+  showToast(`已為 ${secretSide.value === 'A' ? labelA.value : labelB.value} 隨機選出 4 隻寶可夢（先發 2 + 備戰 2）`)
 }
 
 function assignRandomCpuTeam() {
   const pool = [...SELECTABLE_FIGHTERS].sort(() => Math.random() - 0.5)
   slotsB.value = [makeCharSlot(pool[0], true), makeCharSlot(pool[1], true)]
+  benchB.value = [makeCharSlot(pool[2], true), makeCharSlot(pool[3], true)]
 }
 
 function confirmSecretSide() {
-  if (!activeSlotsRef().value.every(Boolean)) {
-    showToast('請先選滿 2 隻寶可夢')
+  if (!activeSlotsRef().value.every(Boolean) || !activeBenchRef().value.every(Boolean)) {
+    showToast('請先選滿 4 隻寶可夢（每個號碼皆須有先發與備戰各 1 隻）')
     return
   }
   if (isCpu.value) {
-    slotsA.value.forEach((s) => {
+    ;[...slotsA.value, ...benchA.value].forEach((s) => {
       if (s) s.movesCollapsed = true
     })
     assignRandomCpuTeam()
@@ -427,7 +464,7 @@ function confirmSecretSide() {
     return
   }
   if (secretSide.value === 'A') {
-    slotsA.value.forEach((s) => {
+    ;[...slotsA.value, ...benchA.value].forEach((s) => {
       if (s) s.movesCollapsed = true
     })
     secretSide.value = 'B'
@@ -435,7 +472,7 @@ function confirmSecretSide() {
     showToast(`${labelA.value} 已完成暗選！請交給 ${labelB.value}`)
     return
   }
-  slotsB.value.forEach((s) => {
+  ;[...slotsB.value, ...benchB.value].forEach((s) => {
     if (s) s.movesCollapsed = true
   })
   startBattle()
@@ -459,24 +496,126 @@ function onSelectSwitchRule(rule) {
   showToast(`已設定為「可替換 · ${rule === 'reduceEnergy' ? '替換上來減少能量骰（2顆）' : '替換上來後擲角色骰'}」`)
 }
 
+function benchArrFor(owner) {
+  return owner === 'A' ? benchA.value : benchB.value
+}
+
+function benchForActiveUnit(unit) {
+  if (!unit) return null
+  const slots = unit.owner === 'A' ? slotsA.value : slotsB.value
+  const idx = slots.findIndex((u) => u && u.uid === unit.uid)
+  if (idx === -1) return null
+  return benchArrFor(unit.owner)[idx] || null
+}
+
+function livingBenchFor(owner, activeUnitNum = null) {
+  const nums = actionNumbersFor(owner)
+  const bArr = benchArrFor(owner)
+  return bArr
+    .map((slot, benchIdx) => ({
+      benchIdx,
+      num: nums[benchIdx],
+      isMate: activeUnitNum !== null && nums[benchIdx] !== activeUnitNum,
+      slot,
+    }))
+    .filter((item) => item.slot && !item.slot.ko)
+}
+
 function openVoluntarySwitch(unit) {
   if (phase.value !== 'battle' || unit.actionNum !== currentActionNum.value) return
-  if (sealPrompt.value || selfEffectPrompt.value || koReplacePrompt.value || virtualRollPrompt.value || selectDicePrompt.value) return
+  if (sealPrompt.value || selfEffectPrompt.value || koReplacePrompt.value || switchBenchPrompt.value || virtualRollPrompt.value || selectDicePrompt.value) return
+  if (!livingBenchFor(unit.owner, unit.actionNum).length) {
+    showToast('目前自己與隊友皆無存活的備戰寶可夢可替換')
+    return
+  }
   playClick()
-  subPickerContext.value = { mode: 'voluntary', unit }
+  switchBenchPrompt.value = { mode: 'voluntary', unit }
+}
+
+function clearTempBattleFlags(u) {
+  if (!u) return
+  u.effects = []
+  u.lastUsedMove = ''
+  u.sealedMove = ''
+  u.fixedOrient = ''
+  u.blockCharDie = false
+  u.energyDelta = 0
+  u.bonusDice = []
+  u.switchReducedEnergy = false
+  delete u._pendingFixedOrient
+  delete u._pendingEnergyDelta
+  delete u._pendingBonusDice
+}
+
+function performBenchSwap(unit, benchIdx, mode = 'voluntary') {
+  if (!unit) return
+  const slotsRef = unit.owner === 'A' ? slotsA : slotsB
+  const benchRef = unit.owner === 'A' ? benchA : benchB
+  const activeIdx = slotsRef.value.findIndex((u) => u && u.uid === unit.uid)
+  const incoming = benchRef.value[benchIdx]
+  if (activeIdx === -1 || !incoming || incoming.ko) return
+
+  pushHistory()
+  switchBenchPrompt.value = null
+  koReplacePrompt.value = null
+
+  const outgoing = slotsRef.value[activeIdx]
+  const oldNum = outgoing.actionNum
+  const oldOwner = outgoing.owner
+  clearTempBattleFlags(outgoing)
+  outgoing.actionNum = actionNumbersFor(oldOwner)[benchIdx]
+
+  incoming.owner = oldOwner
+  incoming.actionNum = oldNum
+  incoming.ko = false
+  if (incoming.turnsTaken === 0) incoming.turnsTaken = 1
+
+  const nextSlots = [...slotsRef.value]
+  const nextBench = [...benchRef.value]
+  nextSlots[activeIdx] = incoming
+  nextBench[benchIdx] = outgoing
+  slotsRef.value = nextSlots
+  benchRef.value = nextBench
+
+  const ownerLbl = oldOwner === 'A' ? labelA.value : labelB.value
+  const inName = pickText(unitDisplay(incoming).name)
+  const isMateBench = actionNumbersFor(oldOwner)[benchIdx] !== oldNum
+  const fromLbl = isMateBench ? `${actionNumbersFor(oldOwner)[benchIdx]}號隊友備戰` : `${oldNum}號自己備戰`
+
+  if (mode === 'ko') {
+    logs.value.unshift(`備戰接替！${ownerLbl} 派出 ${inName}（${fromLbl}）接替 ${oldNum}號 位置（保留行動順序）！`)
+    showToast(`${inName} 已接替 ${oldNum}號 上場！`)
+    if (phase.value === 'battle') {
+      // 若剛好輪到剛被擊倒的號碼或正在處理攻擊結束，推進回合
+      if (!sealPrompt.value) advanceTurn()
+    }
+    return
+  }
+
+  // voluntary switch
+  if (switchRule.value === 'reduceEnergy') {
+    incoming.switchReducedEnergy = true
+    playClick()
+    logs.value.unshift(`${ownerLbl} ${oldNum}號 替換為 ${inName}（${fromLbl}），可直接攻擊（本回合限 2 顆能量骰）！`)
+    showToast('替換上場！可直接攻擊（本回合限用 2 顆能量骰）')
+    return
+  }
+
+  switchRollPrompt.value = { unit: incoming }
 }
 
 function openKoReservePicker(unit) {
   playClick()
-  subPickerContext.value = { mode: 'ko', unit }
+  switchBenchPrompt.value = { mode: 'ko', unit }
 }
 
 function onSkipKoReplace() {
   const info = koReplacePrompt.value
   koReplacePrompt.value = null
+  switchBenchPrompt.value = null
   if (!info) return
-  const aAlive = slotsA.value.some((u) => u && !u.ko)
-  const bAlive = slotsB.value.some((u) => u && !u.ko)
+  const aAlive = [...slotsA.value, ...benchA.value].some((u) => u && !u.ko)
+  const bAlive = [...slotsB.value, ...benchB.value].some((u) => u && !u.ko)
   if (!aAlive || !bAlive) {
     phase.value = 'finished'
     winnerText.value = !aAlive ? `${labelB.value} 獲勝！` : `${labelA.value} 獲勝！`
@@ -491,19 +630,21 @@ function onSelectSubFighter(fighter) {
   subPickerContext.value = null
   if (!ctx || !ctx.unit) return
   const oldUnit = ctx.unit
-  const team = oldUnit.owner === 'A' ? slotsA.value : slotsB.value
-  const idx = team.findIndex((u) => u && u.uid === oldUnit.uid)
+  const teamRef = oldUnit.owner === 'A' ? slotsA : slotsB
+  const idx = teamRef.value.findIndex((u) => u && u.uid === oldUnit.uid)
   if (idx === -1) return
 
   pushHistory()
   const replacement = makeCharSlot(fighter, true)
   replacement.owner = oldUnit.owner
   replacement.actionNum = oldUnit.actionNum
-  replacement.turnsTaken = 1 // 後備上場非首回合，預設 3 骰（若 reduceEnergy 則本回限 2 骰）
+  replacement.turnsTaken = 1
   replacement.ko = false
   replacement.hp = STANDARD_HP
   replacement.maxHp = STANDARD_HP
-  team[idx] = replacement
+  const copy = [...teamRef.value]
+  copy[idx] = replacement
+  teamRef.value = copy
 
   if (ctx.mode === 'ko') {
     koReplacePrompt.value = null
@@ -512,20 +653,7 @@ function onSelectSubFighter(fighter) {
     )
     showToast(`${pickText(fighter.name)} 已接替 ${oldUnit.actionNum}號 上場！`)
     if (phase.value === 'battle') advanceTurn()
-    return
   }
-
-  // voluntary switch
-  if (switchRule.value === 'reduceEnergy') {
-    replacement.switchReducedEnergy = true
-    logs.value.unshift(
-      `${oldUnit.owner === 'A' ? labelA.value : labelB.value} ${oldUnit.actionNum}號 替換為 ${pickText(fighter.name)}，可直接攻擊（本回合限 2 顆能量骰）！`
-    )
-    showToast('替換上場！可直接攻擊（本回合限用 2 顆能量骰）')
-    return
-  }
-
-  switchRollPrompt.value = { unit: replacement }
 }
 
 function onSwitchRollComplete(orient) {
@@ -559,6 +687,9 @@ function initUnitForBattle(s, owner, num) {
   s.fixedOrient = ''
   s.blockCharDie = false
   s.switchReducedEnergy = false
+  delete s._pendingFixedOrient
+  delete s._pendingEnergyDelta
+  delete s._pendingBonusDice
   if (!s.energyDice?.length) {
     s.energyDice = createOptimalDiceSet(s.fighter, unitMovesByStage(s, 0), 3)
   } else {
@@ -570,8 +701,10 @@ function initUnitForBattle(s, owner, num) {
 function startBattle() {
   const numsA = actionNumbersFor('A')
   const numsB = actionNumbersFor('B')
-  slotsA.value.forEach((s, i) => initUnitForBattle(s, 'A', numsA[i]))
-  slotsB.value.forEach((s, i) => initUnitForBattle(s, 'B', numsB[i]))
+  slotsA.value.forEach((s, i) => s && initUnitForBattle(s, 'A', numsA[i]))
+  benchA.value.forEach((s, i) => s && initUnitForBattle(s, 'A', numsA[i]))
+  slotsB.value.forEach((s, i) => s && initUnitForBattle(s, 'B', numsB[i]))
+  benchB.value.forEach((s, i) => s && initUnitForBattle(s, 'B', numsB[i]))
   currentActionNum.value = 1
   roundNo.value = 1
   declaredTargetNum.value = null
@@ -580,13 +713,14 @@ function startBattle() {
   selectDicePrompt.value = null
   virtualRollPrompt.value = null
   switchRollPrompt.value = null
+  switchBenchPrompt.value = null
   selfEffectPrompt.value = null
   koReplacePrompt.value = null
   subPickerContext.value = null
   history.value = []
   winnerText.value = ''
   logs.value = [
-    `雙打開打！${firstPlayer.value === 'A' ? labelA.value : labelB.value} 先攻（1・3號）。首回合 1・2・3號 為 2 顆能量骰，只有 4號 滿骰 3 顆！${isVirtual.value && borrowTeammateDice.value ? '（已開啟借用隊友骰子）' : ''}${friendlyFire.value ? '（已開啟可攻擊隊友）' : ''}`,
+    `雙打開打（每人 4 隻：先發 2 + 備戰 2）！${firstPlayer.value === 'A' ? labelA.value : labelB.value} 先攻（1・3號）。首回合 1・2・3號 為 2 顆能量骰，只有 4號 滿骰 3 顆！${isVirtual.value && borrowTeammateDice.value ? '（已開啟借用隊友骰子）' : ''}${friendlyFire.value ? '（已開啟可攻擊隊友）' : ''}`,
   ]
   phase.value = 'battle'
   maybeScheduleCpuTurn()
@@ -1149,13 +1283,7 @@ function checkKo(unit) {
   if (unit.hp > 0) return false
   unit.hp = 0
   unit.ko = true
-  unit.effects = []
-  unit.lastUsedMove = ''
-  unit.sealedMove = ''
-  unit.fixedOrient = ''
-  unit.blockCharDie = false
-  unit.energyDelta = 0
-  unit.bonusDice = []
+  clearTempBattleFlags(unit)
 
   // 若目標被擊倒，任何綁定「針對該行動號碼」的下回合效果直接失效！
   allUnits.value.forEach((u) => {
@@ -1166,19 +1294,35 @@ function checkKo(unit) {
     }
   })
 
-  // Req 4.5: 開啟「可攻擊隊友」時，角色昏厥可從後備任選一隻上場並保留原本號碼順序
-  if (friendlyFire.value && phase.value === 'battle') {
-    koReplacePrompt.value = { unit }
-    logs.value.unshift(`${unit.owner === 'A' ? labelA.value : labelB.value} 的 ${unit.actionNum}號 ${pickText(unitDisplay(unit).name)} 昏厥！請選擇後備角色上場接替。`)
+  const aAliveAll = [...slotsA.value, ...benchA.value].some((u) => u && !u.ko)
+  const bAliveAll = [...slotsB.value, ...benchB.value].some((u) => u && !u.ko)
+  if (!aAliveAll || !bAliveAll) {
+    phase.value = 'finished'
+    winnerText.value = !aAliveAll ? `${labelB.value} 獲勝！` : `${labelA.value} 獲勝！`
+    logs.value.unshift(`雙打結束：${winnerText.value}`)
+    return false
+  }
+
+  const teamBench = livingBenchFor(unit.owner, unit.actionNum)
+  if (teamBench.length > 0) {
+    if (isCpu.value && unit.owner === 'B') {
+      // CPU 自動派出自己或隊友備戰的第一隻存活寶可夢接替號碼位置
+      const pick = teamBench[0]
+      setTimeout(() => {
+        if (phase.value === 'battle' && unit.ko) {
+          performBenchSwap(unit, pick.benchIdx, 'ko')
+        }
+      }, 450)
+      return true
+    }
+    switchBenchPrompt.value = { mode: 'ko', unit }
+    logs.value.unshift(`${unit.owner === 'A' ? labelA.value : labelB.value} 的 ${unit.actionNum}號 ${pickText(unitDisplay(unit).name)} 倒下！請從備戰（自己或隊友）選擇替換上場。`)
     return true
   }
 
-  const aAlive = slotsA.value.some((u) => u && !u.ko)
-  const bAlive = slotsB.value.some((u) => u && !u.ko)
-  if (!aAlive || !bAlive) {
-    phase.value = 'finished'
-    winnerText.value = !aAlive ? `${labelB.value} 獲勝！` : `${labelA.value} 獲勝！`
-    logs.value.unshift(`雙打結束：${winnerText.value}`)
+  // 無備戰可替換，但隊友仍在場上
+  if (friendlyFire.value && phase.value === 'battle') {
+    logs.value.unshift(`${unit.owner === 'A' ? labelA.value : labelB.value} 的 ${unit.actionNum}號 ${pickText(unitDisplay(unit).name)} 倒下！（已無備戰可換）`)
   }
   return false
 }
@@ -1302,6 +1446,10 @@ function resetSecret() {
   if (cpuTimer) clearTimeout(cpuTimer)
   slotsA.value = [null, null]
   slotsB.value = [null, null]
+  benchA.value = [null, null]
+  benchB.value = [null, null]
+  pickerTarget.value = null
+  movePickerTarget.value = null
   secretSide.value = 'A'
   secretRevealed.value = true
   zoomedMove.value = null
@@ -1310,6 +1458,7 @@ function resetSecret() {
   selectDicePrompt.value = null
   virtualRollPrompt.value = null
   switchRollPrompt.value = null
+  switchBenchPrompt.value = null
   selfEffectPrompt.value = null
   koReplacePrompt.value = null
   subPickerContext.value = null
@@ -1320,11 +1469,11 @@ function resetSecret() {
 
 <template>
   <main class="view-shell" :class="{ 'tabletop-shell': phase !== 'secret' }">
-    <!-- 2 位玩家設定 -->
+    <!-- 2 位玩家設定（每人 4 隻：每個號碼 先發 + 備戰） -->
     <template v-if="phase === 'secret'">
       <ViewHeader
         :title="modeHeaderTitle"
-        :subtitle="isVirtual ? `2 位玩家各選 2 隻寶可夢（先攻 1・3號，後攻 2・4號）｜含能量骰配置與模擬擲骰｜首回合 1・2・3號 2 顆骰，只有 4號 滿骰 3 顆` : '2 位玩家各選 2 隻寶可夢（先攻 1・3號，後攻 2・4號）｜首回合 1・2・3號 2 顆骰，只有 4號 滿骰 3 顆｜上下反向對戰'"
+        :subtitle="isVirtual ? `每位玩家選 4 隻寶可夢（每個號碼各選 2 隻：前先發／後備戰）｜含能量骰配置與模擬擲骰｜首回合 1・2・3號 2 顆骰，只有 4號 滿骰 3 顆` : '每位玩家選 4 隻寶可夢（每個號碼各選 2 隻：前先發／後備戰）｜首回合 1・2・3號 2 顆骰，只有 4號 滿骰 3 顆｜上下反向對戰'"
       >
         <template #actions>
           <button type="button" class="btn btn-secondary" @click="navigate(parentHubFor(currentView))">
@@ -1361,19 +1510,19 @@ function resetSecret() {
             <span>可攻擊隊友</span>
           </label>
         </div>
-        <button type="button" class="btn btn-secondary" @click="randomFillCurrent">隨機選出 2 隻</button>
+        <button type="button" class="btn btn-secondary" @click="randomFillCurrent">隨機選出 4 隻</button>
       </div>
 
       <section class="panel secret-card">
         <div class="secret-head">
           <div>
-            <h2>{{ isCpu ? `隊伍配置（${labelA}）` : `暗選 2 隻寶可夢（目前輪到：${secretSide === 'A' ? labelA : labelB}）` }}</h2>
+            <h2>{{ isCpu ? `隊伍配置（${labelA} · 4 隻）` : `暗選 4 隻寶可夢（目前輪到：${secretSide === 'A' ? labelA : labelB}）` }}</h2>
             <p class="secret-sub">
-              你的兩隻寶可夢行動號碼為：<strong>{{ actionNumbersFor(secretSide).join('號 & ') }}號</strong>。各選 4 張招式卡（進化組兩階段各 4 張）{{ isVirtual ? '與 3 顆能量骰配置' : '' }}。
+              你的兩個號碼為 <strong>{{ actionNumbersFor(secretSide).join('號 & ') }}號</strong>；每個號碼需放 <strong>2 隻</strong>（前方先發／後方備戰），各選招式卡{{ isVirtual ? '與 3 顆能量骰' : '' }}。
             </p>
           </div>
           <div class="head-btns">
-            <button type="button" class="mini-btn" @click="swapOrderSetup">互換號碼</button>
+            <button type="button" class="mini-btn" @click="swapOrderSetup">互換號碼組</button>
             <button v-if="!isCpu" type="button" class="btn btn-secondary" @click="secretRevealed = !secretRevealed">
               {{ secretRevealed ? '隱藏畫面交給對方' : '顯示選擇畫面' }}
             </button>
@@ -1381,77 +1530,103 @@ function resetSecret() {
         </div>
 
         <div v-if="!isCpu && !secretRevealed" class="secret-cover">
-          <p><strong>{{ labelA }} 已完成 2 隻暗選！</strong>請交給 <strong>{{ labelB }}</strong> 後點擊顯示。</p>
+          <p><strong>{{ labelA }} 已完成 4 隻暗選！</strong>請交給 <strong>{{ labelB }}</strong> 後點擊顯示。</p>
           <button type="button" class="btn btn-lime" @click="secretRevealed = true">我是 {{ labelB }}，開始暗選</button>
         </div>
 
         <template v-else>
           <div class="pair-grid">
-            <article v-for="(slot, idx) in currentSlots" :key="idx" class="slot-card">
-              <div class="slot-top">
-                <span class="num-badge mono">{{ actionNumbersFor(secretSide)[idx] }}號</span>
-                <span class="slot-role">{{ idx === 0 ? '前順位寶可夢' : '後順位寶可夢' }}</span>
-              </div>
+            <section v-for="idx in [0, 1]" :key="idx" class="num-group">
+              <header class="ng-head">
+                <span class="num-badge mono">{{ actionNumbersFor(secretSide)[idx] }}號（2 隻）</span>
+                <button type="button" class="mini-btn" @click="swapPairFrontBack(idx)">⇅ 前後對調</button>
+              </header>
 
-              <button v-if="!slot" type="button" class="empty-pick" @click="openPicker(idx)">+ {{ isCpu ? '選擇寶可夢' : '暗選寶可夢' }} {{ idx + 1 }}</button>
-              <div v-else class="filled-slot">
-                <div class="filled-head">
-                  <FighterFigure :fighter="slot.fighter" :size="56" />
-                  <div class="filled-meta">
-                    <div class="code-sm mono">{{ slot.fighter.code }}</div>
-                    <div class="filled-name">{{ pickText(slot.fighter.name) }}</div>
-                    <div class="badge-row">
-                      <TypeBadge :type-id="slot.fighter.type" compact />
-                      <span class="code-sm">弱</span>
-                      <TypeBadge :type-id="slot.fighter.weakness" compact />
-                    </div>
-                  </div>
-                  <button type="button" class="mini-btn" @click="openPicker(idx)">更換</button>
+              <article
+                v-for="zone in ['active', 'bench']"
+                :key="`${idx}-${zone}`"
+                class="slot-card"
+                :class="{ 'is-bench-card': zone === 'bench' }"
+              >
+                <div class="slot-top">
+                  <span class="pill" :class="zone === 'active' ? 'pill-lime' : 'pill-soft'">
+                    {{ zone === 'active' ? '先發（前）' : '備戰（後）' }}
+                  </span>
                 </div>
 
-                <div class="collapsed-summary">
-                  <div class="sum-row">
-                    <span class="sum-lbl">已選招式：</span>
-                    <div class="sum-pills">
-                      <span v-for="mv in unitMovesByStage(slot, 0)" :key="mv.code || mv.name" class="sum-chip">
-                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
-                        <em class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</em>
-                      </span>
+                <button
+                  v-if="!(zone === 'active' ? currentSlots[idx] : currentBench[idx])"
+                  type="button"
+                  class="empty-pick"
+                  @click="openPicker(zone, idx)"
+                >
+                  + 選擇{{ actionNumbersFor(secretSide)[idx] }}號{{ zone === 'active' ? '先發' : '備戰' }}寶可夢
+                </button>
+                <div v-else class="filled-slot">
+                  <div class="filled-head">
+                    <FighterFigure :fighter="(zone === 'active' ? currentSlots[idx] : currentBench[idx]).fighter" :size="48" />
+                    <div class="filled-meta">
+                      <div class="code-sm mono">{{ (zone === 'active' ? currentSlots[idx] : currentBench[idx]).fighter.code }}</div>
+                      <div class="filled-name">{{ pickText((zone === 'active' ? currentSlots[idx] : currentBench[idx]).fighter.name) }}</div>
+                      <div class="badge-row">
+                        <TypeBadge :type-id="(zone === 'active' ? currentSlots[idx] : currentBench[idx]).fighter.type" compact />
+                        <span class="code-sm">弱</span>
+                        <TypeBadge :type-id="(zone === 'active' ? currentSlots[idx] : currentBench[idx]).fighter.weakness" compact />
+                      </div>
                     </div>
+                    <button type="button" class="mini-btn" @click="openPicker(zone, idx)">更換</button>
                   </div>
-                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[0]" class="sum-row">
-                    <span class="sum-lbl evo">一階「{{ slot.fighter.evolutionLine[0].name }}」：</span>
-                    <div class="sum-pills">
-                      <span v-for="mv in unitMovesByStage(slot, 1)" :key="mv.code || mv.name" class="sum-chip evo">
-                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
-                        <em class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</em>
-                      </span>
+
+                  <div class="collapsed-summary">
+                    <div class="sum-row">
+                      <span class="sum-lbl">已選招式：</span>
+                      <div class="sum-pills">
+                        <span v-for="mv in unitMovesByStage(zone === 'active' ? currentSlots[idx] : currentBench[idx], 0)" :key="mv.code || mv.name" class="sum-chip">
+                          {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                          <em class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</em>
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[1]" class="sum-row">
-                    <span class="sum-lbl evo">完全「{{ slot.fighter.evolutionLine[1].name }}」：</span>
-                    <div class="sum-pills">
-                      <span v-for="mv in unitMovesByStage(slot, 2)" :key="mv.code || mv.name" class="sum-chip evo">
-                        {{ mv.name }} <em class="mono">{{ mv.damage }}</em>
-                      </span>
+                    <div
+                      v-if="(zone === 'active' ? currentSlots[idx] : currentBench[idx]).useEvoSet && (zone === 'active' ? currentSlots[idx] : currentBench[idx]).fighter.evolutionLine?.[0]"
+                      class="sum-row"
+                    >
+                      <span class="sum-lbl evo">一階「{{ (zone === 'active' ? currentSlots[idx] : currentBench[idx]).fighter.evolutionLine[0].name }}」：</span>
+                      <div class="sum-pills">
+                        <span v-for="mv in unitMovesByStage(zone === 'active' ? currentSlots[idx] : currentBench[idx], 1)" :key="mv.code || mv.name" class="sum-chip evo">
+                          {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
+                          <em class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</em>
+                        </span>
+                      </div>
                     </div>
-                  </div>
-                  <div class="slot-actions-row">
-                    <button v-if="isVirtual" type="button" class="mini-btn dice-mini-btn" @click="openSetupDiceConfig(idx)">
-                      🎲 能量骰 ({{ slot.diceMode === 'custom' ? '自定義' : '最佳' }})
-                    </button>
-                    <button type="button" class="mini-btn edit-moves-btn" @click="openMovePicker(idx)">
-                      編輯招式
-                    </button>
+                    <div
+                      v-if="(zone === 'active' ? currentSlots[idx] : currentBench[idx]).useEvoSet && (zone === 'active' ? currentSlots[idx] : currentBench[idx]).fighter.evolutionLine?.[1]"
+                      class="sum-row"
+                    >
+                      <span class="sum-lbl evo">完全「{{ (zone === 'active' ? currentSlots[idx] : currentBench[idx]).fighter.evolutionLine[1].name }}」：</span>
+                      <div class="sum-pills">
+                        <span v-for="mv in unitMovesByStage(zone === 'active' ? currentSlots[idx] : currentBench[idx], 2)" :key="mv.code || mv.name" class="sum-chip evo">
+                          {{ mv.name }} <em class="mono">{{ mv.damage }}</em>
+                        </span>
+                      </div>
+                    </div>
+                    <div class="slot-actions-row">
+                      <button v-if="isVirtual" type="button" class="mini-btn dice-mini-btn" @click="openSetupDiceConfig(zone, idx)">
+                        🎲 能量骰 ({{ (zone === 'active' ? currentSlots[idx] : currentBench[idx]).diceMode === 'custom' ? '自定義' : '最佳' }})
+                      </button>
+                      <button type="button" class="mini-btn edit-moves-btn" @click="openMovePicker(zone, idx)">
+                        編輯招式
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            </article>
+              </article>
+            </section>
           </div>
 
           <div class="secret-footer">
             <button type="button" class="btn btn-lime" @click="confirmSecretSide">
-              {{ isCpu ? '確認隊伍並開始對戰！' : secretSide === 'A' ? `確認暗選，交給 ${labelB} →` : '雙方完成暗選，同時翻開開打！' }}
+              {{ isCpu ? '確認 4 隻並開始對戰！' : secretSide === 'A' ? `確認暗選，交給 ${labelB} →` : '雙方完成暗選，同時翻開開打！' }}
             </button>
           </div>
         </template>
@@ -1515,6 +1690,15 @@ function resetSecret() {
                 </span>
               </div>
 
+              <div v-if="benchForActiveUnit(u)" class="bench-strip" :class="{ ko: benchForActiveUnit(u).ko }">
+                <span class="bench-tag">備戰</span>
+                <FighterFigure :fighter="unitDisplay(benchForActiveUnit(u))" :size="24" />
+                <span class="bench-name">{{ pickText(unitDisplay(benchForActiveUnit(u)).name) }}</span>
+                <span class="mono bench-hp">
+                  {{ benchForActiveUnit(u).ko ? 'KO' : `${benchForActiveUnit(u).hp}/${benchForActiveUnit(u).maxHp}` }}
+                </span>
+              </div>
+
               <template v-if="u.actionNum === currentActionNum && !u.ko && phase === 'battle'">
                 <div class="moves-grid">
                   <button
@@ -1548,9 +1732,10 @@ function resetSecret() {
                   v-if="!isCpu && allowSwitch && !u.switchReducedEnergy && !sealPrompt"
                   type="button"
                   class="mini-btn switch-btn"
+                  :disabled="!livingBenchFor(u.owner, u.actionNum).length"
                   @click.stop="openVoluntarySwitch(u)"
                 >
-                  替換上場（{{ switchRuleLabel }}）
+                  {{ livingBenchFor(u.owner, u.actionNum).length ? `替換上場（${switchRuleLabel}）` : '無備戰寶可夢可替換' }}
                 </button>
               </template>
             </article>
@@ -1645,6 +1830,15 @@ function resetSecret() {
                 </span>
               </div>
 
+              <div v-if="benchForActiveUnit(u)" class="bench-strip" :class="{ ko: benchForActiveUnit(u).ko }">
+                <span class="bench-tag">備戰</span>
+                <FighterFigure :fighter="unitDisplay(benchForActiveUnit(u))" :size="24" />
+                <span class="bench-name">{{ pickText(unitDisplay(benchForActiveUnit(u)).name) }}</span>
+                <span class="mono bench-hp">
+                  {{ benchForActiveUnit(u).ko ? 'KO' : `${benchForActiveUnit(u).hp}/${benchForActiveUnit(u).maxHp}` }}
+                </span>
+              </div>
+
               <template v-if="u.actionNum === currentActionNum && !u.ko && phase === 'battle'">
                 <div class="moves-grid">
                   <button
@@ -1678,9 +1872,10 @@ function resetSecret() {
                   v-if="allowSwitch && !u.switchReducedEnergy && !sealPrompt"
                   type="button"
                   class="mini-btn switch-btn"
+                  :disabled="!livingBenchFor(u.owner, u.actionNum).length"
                   @click.stop="openVoluntarySwitch(u)"
                 >
-                  替換上場（{{ switchRuleLabel }}）
+                  {{ livingBenchFor(u.owner, u.actionNum).length ? `替換上場（${switchRuleLabel}）` : '無備戰寶可夢可替換' }}
                 </button>
               </template>
             </article>
@@ -1696,16 +1891,64 @@ function resetSecret() {
         </div>
       </div>
 
-      <!-- Req 4.5: 可攻擊隊友模式下角色昏厥可從後備任選上場（保留行動順序號碼） -->
+      <!-- 備戰替換／昏厥接替視窗（可選自己或隊友的備戰寶可夢！） -->
+      <div
+        v-if="switchBenchPrompt"
+        class="modal-backdrop"
+        @click.self="switchBenchPrompt.mode === 'voluntary' ? (switchBenchPrompt = null) : null"
+      >
+        <div
+          class="modal-card bench-switch-modal"
+          :class="{ 'is-rotated': !isCpu && switchBenchPrompt.unit?.owner === 'B' }"
+        >
+          <h3>
+            {{ switchBenchPrompt.mode === 'ko'
+              ? `${switchBenchPrompt.unit.actionNum}號 倒下！選擇備戰接替上場`
+              : `${switchBenchPrompt.unit.actionNum}號 主動替換（${switchRuleLabel}）` }}
+          </h3>
+          <p class="ko-desc">
+            可選擇<strong>自己</strong>或<strong>隊友</strong>的備戰寶可夢上場（會接替 <strong>{{ switchBenchPrompt.unit.actionNum }}號</strong> 的行動順序）。
+          </p>
+          <div class="bench-pick-list">
+            <button
+              v-for="item in livingBenchFor(switchBenchPrompt.unit.owner, switchBenchPrompt.unit.actionNum)"
+              :key="item.slot.uid"
+              type="button"
+              class="bench-pick-btn"
+              @click="performBenchSwap(switchBenchPrompt.unit, item.benchIdx, switchBenchPrompt.mode)"
+            >
+              <FighterFigure :fighter="unitDisplay(item.slot)" :size="48" />
+              <div class="bp-meta">
+                <strong>{{ pickText(unitDisplay(item.slot).name) }}</strong>
+                <span class="bp-sub">
+                  {{ item.num }}號備戰（{{ item.isMate ? '隊友' : '自己' }}） ·
+                  <span class="mono">HP {{ item.slot.hp }}/{{ item.slot.maxHp }}</span>
+                </span>
+              </div>
+              <span class="pill pill-lime">上場</span>
+            </button>
+          </div>
+          <button
+            v-if="switchBenchPrompt.mode === 'voluntary'"
+            type="button"
+            class="btn btn-secondary"
+            @click="switchBenchPrompt = null"
+          >
+            取消
+          </button>
+        </div>
+      </div>
+
+      <!-- Req 4.5: 備用後備選角提示 -->
       <div v-if="koReplacePrompt" class="modal-backdrop">
         <div class="modal-card log-modal ko-replace-modal">
           <h3>{{ koReplacePrompt.unit.owner === 'A' ? labelA : labelB }} · {{ koReplacePrompt.unit.actionNum }}號 昏厥！</h3>
           <p class="ko-desc">
-            已開啟「可攻擊隊友」規則：可從後備任選一隻寶可夢接替 <strong>{{ koReplacePrompt.unit.actionNum }}號</strong> 位置，輪到 <strong>{{ koReplacePrompt.unit.actionNum }}號</strong> 時仍可繼續攻擊！
+            請選擇備戰寶可夢接替 <strong>{{ koReplacePrompt.unit.actionNum }}號</strong> 位置，輪到 <strong>{{ koReplacePrompt.unit.actionNum }}號</strong> 時仍可繼續攻擊！
           </p>
           <div class="ko-actions">
             <button type="button" class="btn btn-lime" @click="openKoReservePicker(koReplacePrompt.unit)">
-              從後備選擇替換寶可夢
+              選擇備戰寶可夢
             </button>
             <button type="button" class="btn btn-secondary" @click="onSkipKoReplace">
               不替換，繼續對戰／結算
@@ -1716,9 +1959,9 @@ function resetSecret() {
     </template>
 
     <FighterPickerModal
-      :open="pickerTargetIdx !== null"
-      :title="`暗選寶可夢（${secretSide === 'A' ? labelA : labelB} · ${actionNumbersFor(secretSide)[pickerTargetIdx ?? 0]}號）`"
-      @close="pickerTargetIdx = null"
+      :open="!!pickerTarget"
+      :title="`選擇寶可夢（${secretSide === 'A' ? labelA : labelB} · ${actionNumbersFor(secretSide)[pickerTarget?.idx ?? 0]}號${pickerTarget?.zone === 'bench' ? '備戰' : '先發'}）`"
+      @close="pickerTarget = null"
       @select="onSelectFighter"
     />
 
@@ -1736,12 +1979,12 @@ function resetSecret() {
       :base-moves="movePickerSlot?.baseMoves || []"
       :evo1-moves="movePickerSlot?.evo1Moves || []"
       :evo2-moves="movePickerSlot?.evo2Moves || []"
-      :title="`${secretSide === 'A' ? labelA : labelB} · ${actionNumbersFor(secretSide)[movePickerIdx ?? 0]}號`"
+      :title="`${secretSide === 'A' ? labelA : labelB} · ${actionNumbersFor(secretSide)[movePickerTarget?.idx ?? 0]}號${movePickerTarget?.zone === 'bench' ? '備戰' : '先發'}`"
       @update:use-evo-set="(v) => movePickerSlot && setSlotEvoSet(movePickerSlot, v)"
       @toggle-base="(i) => movePickerSlot && toggleMove(movePickerSlot, 'baseMoves', i)"
       @toggle-evo1="(i) => movePickerSlot && toggleMove(movePickerSlot, 'evo1Moves', i)"
       @toggle-evo2="(i) => movePickerSlot && toggleMove(movePickerSlot, 'evo2Moves', i)"
-      @close="movePickerIdx = null"
+      @close="movePickerTarget = null"
       @confirm="confirmMovePicker"
     />
 
@@ -2447,6 +2690,108 @@ function resetSecret() {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+.num-group {
+  background: rgba(255, 255, 255, 0.72);
+  border: 1.5px solid var(--line-strong);
+  border-radius: 14px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ng-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.is-bench-card {
+  background: rgba(244, 243, 238, 0.92);
+  border-style: dashed;
+}
+.bench-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  background: rgba(239, 238, 232, 0.92);
+  border: 1px dashed var(--line-strong);
+  font-size: 11px;
+  font-weight: 800;
+}
+.bench-strip.ko {
+  opacity: 0.45;
+  text-decoration: line-through;
+}
+.bench-tag {
+  background: var(--ink-strong);
+  color: #fff;
+  border-radius: 999px;
+  padding: 1px 6px;
+  font-size: 9.5px;
+  font-weight: 900;
+}
+.bench-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.bench-hp {
+  font-size: 10.5px;
+  color: var(--sub);
+}
+.bench-switch-modal {
+  padding: 20px;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.bench-switch-modal.is-rotated {
+  transform: rotate(180deg);
+}
+.bench-switch-modal h3 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 900;
+}
+.bench-pick-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.bench-pick-btn {
+  width: 100%;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #ffffff;
+  border: 2px solid var(--line-strong);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  transition: border-color 0.14s ease, background 0.14s ease;
+}
+.bench-pick-btn:hover {
+  border-color: #7ea813;
+  background: #f4ffe0;
+}
+.bp-meta {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 13.5px;
+}
+.bp-sub {
+  font-size: 11.5px;
+  color: var(--sub);
+  font-weight: 700;
 }
 
 @media (max-width: 540px) {
