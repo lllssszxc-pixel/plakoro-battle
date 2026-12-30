@@ -1,12 +1,16 @@
 import { ref } from 'vue'
+import { assetUrl } from '../utils/assetUrl'
 
 /**
  * 伽勒爾體育場道館戰風（Sword & Shield Gym Leader 風格原創合成 BGM）
  * 100% 本地 Web Audio API 即時合成，免外連音檔、零 404 與版權問題。
  * 約 148 BPM：四拍大鼓 + 拍手/小鼓 + 震撼鋸齒波 Bass + 體育場電子主旋律 + 群眾應援呼聲感合聲！
- * 如需替換為個人擁有的音檔，只要將 mp3 放到 public/audio/gym-bgm.mp3 並設定下方 CUSTOM_BGM_URL。
+ * 如需替換為個人擁有的音檔，只要將 .mp3 / .m4a 上傳到 public/audio/（建議命名 gym-bgm.mp3），
+ * 建置時會自動偵測並切換播放，無須手動修改程式碼。
  */
-const CUSTOM_BGM_URL = ''
+/* global __CUSTOM_BGM_PATH__ */
+const DETECTED_BGM_PATH = typeof __CUSTOM_BGM_PATH__ === 'string' ? __CUSTOM_BGM_PATH__ : ''
+const CUSTOM_BGM_URL = DETECTED_BGM_PATH ? assetUrl(DETECTED_BGM_PATH) : ''
 
 const musicEnabled = ref(false)
 let audioCtx = null
@@ -210,6 +214,17 @@ function stepStadiumBgm() {
   stepIdx += 1
 }
 
+function startSynthBgm() {
+  if (loopTimer) return
+  // 體育場登場短號 + 群眾歡呼
+  playCrowdSwell()
+  playTone(369.99, 0.09, 0.032, 'square', 2400)
+  setTimeout(() => playTone(493.88, 0.09, 0.032, 'square', 2600), 80)
+  setTimeout(() => playTone(739.99, 0.2, 0.036, 'square', 3000), 165)
+  stepIdx = 0
+  loopTimer = setInterval(stepStadiumBgm, BPM_STEP_MS)
+}
+
 export function useSound() {
   function toggleMusic() {
     musicEnabled.value = !musicEnabled.value
@@ -219,17 +234,16 @@ export function useSound() {
           customAudio = new Audio(CUSTOM_BGM_URL)
           customAudio.loop = true
           customAudio.volume = 0.5
+          customAudio.addEventListener('error', () => {
+            if (musicEnabled.value) startSynthBgm()
+          })
         }
-        customAudio.play().catch(() => {})
+        customAudio.play().catch(() => {
+          if (musicEnabled.value) startSynthBgm()
+        })
         return
       }
-      // 體育場登場短號 + 群眾歡呼
-      playCrowdSwell()
-      playTone(369.99, 0.09, 0.032, 'square', 2400)
-      setTimeout(() => playTone(493.88, 0.09, 0.032, 'square', 2600), 80)
-      setTimeout(() => playTone(739.99, 0.2, 0.036, 'square', 3000), 165)
-      stepIdx = 0
-      loopTimer = setInterval(stepStadiumBgm, BPM_STEP_MS)
+      startSynthBgm()
     } else {
       if (loopTimer) {
         clearInterval(loopTimer)
