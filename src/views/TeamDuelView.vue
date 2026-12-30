@@ -401,25 +401,6 @@ function refreshSlotOptimalDice(slot) {
   slot.energyDice = createOptimalDiceSet(slot.fighter, slotMovesByStage(slot, 0), 3)
 }
 
-function openSetupDiceConfig(idx) {
-  const slot = currentRoster.value[idx]
-  if (!slot) return
-  playClick()
-  diceCfgModal.value = {
-    context: 'setup',
-    slotIdx: idx,
-    fighter: slot.fighter,
-    selectedMoves: slotMovesByStage(slot, 0),
-    count: 3,
-    mode: slot.diceMode || 'optimal',
-    dice: cloneDiceList(slot.energyDice || []),
-    title: `${secretSide.value === 'A' ? labelA.value : labelB.value} · ${pickText(slot.fighter.name)} 能量骰`,
-    subtitle: '預設 3 顆能量骰；可選純屬性最佳配置或自定義 6 個骰面。',
-    allowClose: true,
-    confirmLabel: '✓ 確認能量骰配置',
-  }
-}
-
 function onDiceConfigConfirm(payload) {
   const cfg = diceCfgModal.value
   diceCfgModal.value = null
@@ -1365,11 +1346,11 @@ function resetToSecret() {
                     </div>
                   </div>
                   <div class="slot-actions-row">
-                    <button v-if="isVirtual" type="button" class="mini-btn dice-mini-btn" @click="openSetupDiceConfig(idx)">
-                      🎲 能量骰 ({{ slot.diceMode === 'custom' ? '自定義' : '最佳' }})
-                    </button>
+                    <span v-if="isVirtual" class="pill pill-soft dice-mode-badge">
+                      🎲 能量骰：{{ slot.diceMode === 'custom' ? '自定義' : '最佳' }}
+                    </span>
                     <button type="button" class="mini-btn edit-moves-btn" @click="openMovePicker(idx)">
-                      編輯招式
+                      {{ isVirtual ? '編輯招式與能量骰' : '編輯招式' }}
                     </button>
                   </div>
                 </div>
@@ -1705,8 +1686,13 @@ function resetToSecret() {
       :base-moves="movePickerSlot?.selectedMoves || []"
       :evo1-moves="movePickerSlot?.evo1Moves || []"
       :evo2-moves="movePickerSlot?.evo2Moves || []"
+      :show-energy-dice="isVirtual"
+      :energy-dice="movePickerSlot?.energyDice || []"
+      :dice-mode="movePickerSlot?.diceMode || 'optimal'"
       :title="`${secretSide === 'A' ? labelA : labelB} · 槽位 ${(movePickerIdx ?? 0) + 1}`"
       @update:use-evo-set="(v) => movePickerSlot && setSlotEvoSet(movePickerSlot, v)"
+      @update:dice-mode="(m) => { if (movePickerSlot) movePickerSlot.diceMode = m }"
+      @update:energy-dice="(d) => { if (movePickerSlot) movePickerSlot.energyDice = cloneDiceList(d) }"
       @toggle-base="(i) => movePickerSlot && toggleMoveCard(movePickerSlot, i)"
       @toggle-evo1="(i) => movePickerSlot && toggleEvoMoveCard(movePickerSlot, 'evo1Moves', i)"
       @toggle-evo2="(i) => movePickerSlot && toggleEvoMoveCard(movePickerSlot, 'evo2Moves', i)"
@@ -2351,13 +2337,16 @@ function resetToSecret() {
 .slot-actions-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 6px;
 }
-.dice-mini-btn {
+.dice-mode-badge {
   background: #fff8e1;
-  border: 1px solid #f5c16c;
+  border: 1px solid #f0c975;
   color: #6b4100;
+  font-size: 11px;
+  font-weight: 800;
 }
 .pill-fixed {
   background: #e3f2fd;

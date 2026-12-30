@@ -2,9 +2,11 @@
 import { ref, computed, watch } from 'vue'
 import { useI18n } from '../i18n'
 import { isEvoMoveLocked } from '../utils/evolution'
+import { calculateExactMoveSuccessRate, createOptimalDiceSet } from '../utils/virtualDice'
 import FighterFigure from './FighterFigure.vue'
 import TypeBadge from './TypeBadge.vue'
 import MoveCardVisual from './MoveCardVisual.vue'
+import EnergyDiceInlineEditor from './EnergyDiceInlineEditor.vue'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -14,12 +16,17 @@ const props = defineProps({
   evo1Moves: { type: Array, default: () => [] },
   evo2Moves: { type: Array, default: () => [] },
   title: { type: String, default: '選擇招式卡' },
+  showEnergyDice: { type: Boolean, default: false },
+  energyDice: { type: Array, default: () => [] },
+  diceMode: { type: String, default: 'optimal' },
 })
 
 const emit = defineEmits([
   'close',
   'confirm',
   'update:useEvoSet',
+  'update:energyDice',
+  'update:diceMode',
   'toggle-base',
   'toggle-evo1',
   'toggle-evo2',
@@ -57,6 +64,31 @@ const selectedIndices = computed(() => {
   return props.baseMoves
 })
 
+const baseSelectedMoveObjects = computed(() =>
+  props.fighter ? props.baseMoves.map((i) => props.fighter.moves[i]).filter(Boolean) : []
+)
+
+const effectiveDice = computed(() => {
+  if (props.energyDice && props.energyDice.length >= 3) return props.energyDice.slice(0, 3)
+  if (!props.fighter) return []
+  return createOptimalDiceSet(props.fighter, baseSelectedMoveObjects.value, 3)
+})
+
+function probForMove(mv) {
+  if (!mv) return { rate: 0, percent: '0%', successOutcomes: 0, totalOutcomes: 1, isFree: false }
+  if (mv.isEvolutionCard || !mv.cost || mv.cost.length === 0) {
+    return { rate: 1, percent: '100%', successOutcomes: 1, totalOutcomes: 1, isFree: true }
+  }
+  const r = calculateExactMoveSuccessRate(effectiveDice.value, mv.cost)
+  return { ...r, isFree: false }
+}
+
+function probTierClass(rate) {
+  if (rate >= 0.7) return 'prob-high'
+  if (rate >= 0.4) return 'prob-mid'
+  return 'prob-low'
+}
+
 const nextStageName = computed(() => {
   if (!props.fighter?.evolutionLine) return ''
   if (activeStage.value === 0) return props.fighter.evolutionLine[0]?.name || ''
@@ -91,6 +123,17 @@ function handleToggle(mIdx) {
           </div>
           <button type="button" class="mini-btn" @click="emit('close')">✕</button>
         </div>
+
+        <!-- 虛擬骰：能量骰配置移至選擇招式視窗上方 -->
+        <EnergyDiceInlineEditor
+          v-if="showEnergyDice"
+          :fighter="fighter"
+          :selected-moves="baseSelectedMoveObjects"
+          :dice-list="effectiveDice"
+          :dice-mode="diceMode"
+          @update:dice-mode="(v) => emit('update:diceMode', v)"
+          @update:dice-list="(v) => emit('update:energyDice', v)"
+        />
 
         <!-- 進化套組切換 -->
         <div v-if="fighter.canEvolve" class="evo-toggle-box">
@@ -147,23 +190,40 @@ function handleToggle(mIdx) {
         </div>
 
         <div class="mp-grid">
-          <button
-            v-for="(mv, mIdx) in stageMoves"
-            :key="mv.code || mv.name"
-            type="button"
-            class="mp-card-btn"
-            @click="handleToggle(mIdx)"
-          >
-            <span v-if="selectedIndices.includes(mIdx)" class="mp-selected-pill">✓ 已選</span>
-            <MoveCardVisual
-              :move="mv"
-              :fighter="stageFighter"
-              :next-stage-name="nextStageName"
-              compact
-              :selected="selectedIndices.includes(mIdx)"
-              :locked="activeStage === 0 && isEvoMoveLocked(mv, useEvoSet)"
-            />
-          </button>
+          <div v-for="(mv, mIdx) in stageMoves" :key="mv.code || mv.name" class="mp-card-slot">
+            <button
+              type="button"
+              class="mp-card-btn"
+              @click="handleToggle(mIdx)"
+            >
+              <span v-if="selectedIndices.includes(mIdx)" class="mp-selected-pill">✓ 已選</span>
+              <MoveCardVisual
+                :move="mv"
+                :fighter="stageFighter"
+                :next-stage-name="nextStageName"
+                compact
+                :selected="selectedIndices.includes(mIdx)"
+                :locked="activeStage === 0 && isEvoMoveLocked(mv, useEvoSet)"
+              />
+            </button>
+
+            <!-- 每個招式圖案下方顯示依配置能量骰精確計算的發動機率 -->
+            <div
+              v-if="showEnergyDice"
+              class="mp-prob-bar"
+              :class="probTierClass(probForMove(mv).rate)"
+            >
+              <span class="prob-lbl">
+                {{ probForMove(mv).isFree ? '免費發動率' : activeStage > 0 ? '發動率（基礎3骰）' : '發動率（3骰）' }}
+              </span>
+              <strong class="mono prob-val">
+                {{ probForMove(mv).percent }}
+                <small v-if="!probForMove(mv).isFree" class="prob-frac">
+                  ({{ probForMove(mv).successOutcomes }}/{{ probForMove(mv).totalOutcomes }})
+                </small>
+              </strong>
+            </div>
+          </div>
         </div>
 
         <!-- 底部確認列 -->
@@ -176,7 +236,7 @@ function handleToggle(mIdx) {
             </template>
           </span>
           <button type="button" class="btn btn-lime" @click="emit('confirm')">
-            ✓ 確認招式並收合
+            {{ showEnergyDice ? '✓ 確認招式與能量骰' : '✓ 確認招式並收合' }}
           </button>
         </div>
       </div>
@@ -305,8 +365,16 @@ function handleToggle(mIdx) {
   padding-top: 8px;
 }
 
+.mp-card-slot {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
 .mp-card-btn {
   position: relative;
+  width: 100%;
   padding: 0;
   background: transparent;
   border: 0;
@@ -314,6 +382,56 @@ function handleToggle(mIdx) {
   cursor: pointer;
   border-radius: 12px;
   transition: transform 0.12s ease;
+}
+
+.mp-prob-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1.5px solid var(--line-strong);
+  font-size: 11.5px;
+  line-height: 1.2;
+}
+
+.mp-prob-bar .prob-lbl {
+  font-weight: 800;
+  opacity: 0.9;
+}
+
+.mp-prob-bar .prob-val {
+  font-weight: 900;
+  font-size: 12.5px;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.mp-prob-bar .prob-frac {
+  font-size: 10px;
+  font-weight: 700;
+  opacity: 0.8;
+}
+
+.mp-prob-bar.prob-high {
+  background: linear-gradient(90deg, #e8fbe9 0%, #d4f7d7 100%);
+  border-color: #2f9b49;
+  color: #135524;
+}
+
+.mp-prob-bar.prob-mid {
+  background: linear-gradient(90deg, #fff8df 0%, #ffefc0 100%);
+  border-color: #c98a10;
+  color: #6b4300;
+}
+
+.mp-prob-bar.prob-low {
+  background: linear-gradient(90deg, #ffecea 0%, #ffd8d4 100%);
+  border-color: #d1483a;
+  color: #7c1f16;
 }
 
 .mp-selected-pill {
@@ -364,6 +482,13 @@ function handleToggle(mIdx) {
 @media (max-width: 560px) {
   .mp-grid {
     grid-template-columns: 1fr;
+  }
+  .mp-prob-bar {
+    padding: 4px 8px;
+    font-size: 11px;
+  }
+  .mp-prob-bar .prob-val {
+    font-size: 12px;
   }
   .mp-footer {
     justify-content: center;

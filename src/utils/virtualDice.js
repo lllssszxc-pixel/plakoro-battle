@@ -183,21 +183,95 @@ export function checkEnergyCost(rolledPips, costArray = []) {
 }
 
 /**
- * 估算一組能量骰發動某招式的理論成功率（供 CPU AI 決策使用）
+ * 精確計算一組能量骰發動某招式的理論成功率（使用 DP 精確枚舉所有骰面組合，無隨機浮動）
+ * 回傳 { rate: 0..1, percent: 'XX.X%', successOutcomes, totalOutcomes }
  */
-export function estimateMoveSuccessRate(diceList, costArray = [], samples = 120) {
-  if (!costArray || costArray.length === 0) return 1
-  if (!diceList || diceList.length === 0) return 0
-  let ok = 0
-  for (let s = 0; s < samples; s++) {
-    const pips = []
-    for (const d of diceList) {
-      const f = rollEnergyDie(d)
-      pips.push(...f.pips)
-    }
-    if (checkEnergyCost(pips, costArray).success) ok += 1
+export function calculateExactMoveSuccessRate(diceList = [], costArray = []) {
+  if (!costArray || costArray.length === 0) {
+    return { rate: 1, percent: '100%', successOutcomes: 1, totalOutcomes: 1 }
   }
-  return ok / samples
+  if (!diceList || diceList.length === 0) {
+    return { rate: 0, percent: '0%', successOutcomes: 0, totalOutcomes: 1 }
+  }
+
+  const coloredNeeds = {}
+  let colorlessNeed = 0
+  for (const c of costArray) {
+    if (!c || c === 'normal') colorlessNeed += 1
+    else coloredNeeds[c] = (coloredNeeds[c] || 0) + 1
+  }
+  const trackedTypes = Object.keys(coloredNeeds)
+  const trackedMax = trackedTypes.map((t) => coloredNeeds[t])
+  const totalNeed = costArray.length
+
+  // 精確等價條件：各指定屬性 min(擁有, 需求) == 需求 且 總能量圖示數 >= 總需求數（多餘有色能量皆可抵用無屬性 normal）
+
+  let dp = new Map()
+  const initState = new Array(trackedTypes.length + 1).fill(0)
+  dp.set(initState.join(','), 1)
+
+  for (const die of diceList) {
+    const faces = getDieFaces(die)
+    const nextDp = new Map()
+
+    // Group identical face deltas
+    const faceDeltas = new Map()
+    for (const face of faces) {
+      const delta = new Array(trackedTypes.length + 1).fill(0)
+      const pips = face.pips || []
+      for (const p of pips) {
+        const ti = trackedTypes.indexOf(p)
+        if (ti !== -1) delta[ti] += 1
+      }
+      delta[trackedTypes.length] = pips.length
+      const dk = delta.join(',')
+      faceDeltas.set(dk, (faceDeltas.get(dk) || 0) + 1)
+    }
+
+    for (const [stateKey, ways] of dp.entries()) {
+      const cur = stateKey.split(',').map(Number)
+      for (const [dk, fCount] of faceDeltas.entries()) {
+        const delta = dk.split(',').map(Number)
+        const nxt = new Array(trackedTypes.length + 1)
+        for (let i = 0; i < trackedTypes.length; i++) {
+          nxt[i] = Math.min(trackedMax[i], cur[i] + delta[i])
+        }
+        nxt[trackedTypes.length] = Math.min(totalNeed, cur[trackedTypes.length] + delta[trackedTypes.length])
+        const nk = nxt.join(',')
+        nextDp.set(nk, (nextDp.get(nk) || 0) + ways * fCount)
+      }
+    }
+    dp = nextDp
+  }
+
+  let totalOutcomes = 0
+  let successOutcomes = 0
+  for (const [stateKey, ways] of dp.entries()) {
+    totalOutcomes += ways
+    const vals = stateKey.split(',').map(Number)
+    let ok = vals[trackedTypes.length] >= totalNeed
+    if (ok) {
+      for (let i = 0; i < trackedTypes.length; i++) {
+        if (vals[i] < trackedMax[i]) {
+          ok = false
+          break
+        }
+      }
+    }
+    if (ok) successOutcomes += ways
+  }
+
+  const rate = totalOutcomes > 0 ? successOutcomes / totalOutcomes : 0
+  const pct = rate * 100
+  const percent = pct === 0 ? '0%' : pct === 100 ? '100%' : `${pct.toFixed(1)}%`
+  return { rate, percent, successOutcomes, totalOutcomes }
+}
+
+/**
+ * 估算一組能量骰發動某招式的理論成功率（供 CPU AI 決策使用，直接回傳精確機率）
+ */
+export function estimateMoveSuccessRate(diceList, costArray = []) {
+  return calculateExactMoveSuccessRate(diceList, costArray).rate
 }
 
 /**

@@ -312,23 +312,23 @@ function confirmMovePicker() {
   playClick()
 }
 
-function openSetupDiceConfig() {
-  if (!currentPick.value) return
-  const side = secretSide.value
-  diceCfgModal.value = {
-    context: 'setup',
-    side,
-    fighter: currentPick.value,
-    selectedMoves: currentBaseSelectedMoves.value,
-    count: 3,
-    mode: side === 'A' ? diceModeA.value : diceModeB.value,
-    dice: cloneDiceList(side === 'A' ? energyDiceA.value : energyDiceB.value),
-    title: `${side === 'A' ? labelA.value : labelB.value} 能量骰配置`,
-    subtitle: '預設 3 顆能量骰；可選「最佳配置（純屬性骰）」或「自定義 6 面晶片」。',
-    allowClose: true,
-    confirmLabel: '✓ 確認能量骰配置',
+function onInlineDiceModeUpdate(mode) {
+  if (secretSide.value === 'A') diceModeA.value = mode
+  else diceModeB.value = mode
+}
+
+function onInlineEnergyDiceUpdate(dice) {
+  if (secretSide.value === 'A') energyDiceA.value = cloneDiceList(dice)
+  else energyDiceB.value = cloneDiceList(dice)
+}
+
+function refreshCurrentOptimalDice() {
+  if (!isVirtual.value || !currentPick.value) return
+  if (secretSide.value === 'A' && diceModeA.value === 'optimal') {
+    energyDiceA.value = createOptimalDiceSet(pickA.value, currentBaseSelectedMoves.value, 3)
+  } else if (secretSide.value === 'B' && diceModeB.value === 'optimal') {
+    energyDiceB.value = createOptimalDiceSet(pickB.value, currentBaseSelectedMoves.value, 3)
   }
-  playClick()
 }
 
 function onDiceConfigConfirm(payload) {
@@ -416,6 +416,7 @@ function setUseEvoSet(val) {
     })
     target.value = filtered.length ? filtered : [0]
   }
+  refreshCurrentOptimalDice()
   playClick()
   showToast(val ? '已啟用進化套組！請同時選擇一階／完全進化的招式（各最多 4 張）' : '已關閉進化套組，僅移除「進化！」招式卡')
 }
@@ -445,6 +446,7 @@ function toggleMove(mIdx) {
     }
     target.value = [...target.value, mIdx].sort((a, b) => a - b)
   }
+  refreshCurrentOptimalDice()
 }
 
 function toggleEvoMove(stageIdx, mIdx) {
@@ -1182,12 +1184,11 @@ function resetSecret() {
                 </div>
               </div>
               <div class="setup-action-row">
-                <button v-if="isVirtual" type="button" class="btn btn-secondary dice-cfg-btn" @click="openSetupDiceConfig">
-                  🎲 配置能量骰（{{ currentEnergyDice.length || 3 }} 顆）
-                  <span class="pill pill-soft">{{ currentDiceMode === 'custom' ? '自定義' : '最佳配置' }}</span>
-                </button>
+                <span v-if="isVirtual" class="pill pill-soft dice-mode-badge">
+                  🎲 能量骰（{{ currentEnergyDice.length || 3 }} 顆）：{{ currentDiceMode === 'custom' ? '自定義' : '最佳配置' }}
+                </span>
                 <button type="button" class="btn btn-secondary edit-moves-btn" @click="openMovePicker">
-                  編輯招式（招式卡圖鑑）
+                  {{ isVirtual ? '編輯招式與能量骰' : '編輯招式（招式卡圖鑑）' }}
                 </button>
               </div>
             </div>
@@ -1387,8 +1388,13 @@ function resetSecret() {
       :base-moves="currentMoves"
       :evo1-moves="currentEvo1Moves"
       :evo2-moves="currentEvo2Moves"
+      :show-energy-dice="isVirtual"
+      :energy-dice="currentEnergyDice"
+      :dice-mode="currentDiceMode"
       :title="`${secretSide === 'A' ? labelA : labelB} 招式卡選擇`"
       @update:use-evo-set="setUseEvoSet"
+      @update:dice-mode="onInlineDiceModeUpdate"
+      @update:energy-dice="onInlineEnergyDiceUpdate"
       @toggle-base="toggleMove"
       @toggle-evo1="(i) => toggleEvoMove(0, i)"
       @toggle-evo2="(i) => toggleEvoMove(1, i)"
@@ -1919,13 +1925,16 @@ function resetSecret() {
 .setup-action-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
   gap: 8px;
 }
-.dice-cfg-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
+.dice-mode-badge {
+  background: #fff8e1;
+  border: 1px solid #f0c975;
+  color: #6b4100;
+  font-size: 11.5px;
+  font-weight: 800;
 }
 .pill-fixed {
   background: #e3f2fd;
