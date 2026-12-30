@@ -9,9 +9,10 @@ const props = defineProps({
   fighter: { type: Object, default: null },
   rotated: { type: Boolean, default: false },
   nextStageName: { type: String, default: '' },
+  virtualMode: { type: Boolean, default: false },
 })
 
-const emit = defineEmits(['fail', 'evolve-success', 'select-orientation', 'cancel'])
+const emit = defineEmits(['fail', 'evolve-success', 'select-orientation', 'cancel', 'confirm-use'])
 
 const isEvoCard = computed(() => Boolean(props.move?.isEvolutionCard))
 const evoStep = ref('initial') // 'initial' | 'success-roll'
@@ -45,8 +46,28 @@ function handleEvoSuccessOrient(o) {
           :next-stage-name="nextStageName"
         />
 
+        <!-- 虛擬骰模式：僅保留確定使用此招式與重新選擇招式兩個選項 -->
+        <div v-if="virtualMode" class="action-panel virtual-actions">
+          <button
+            id="btn-virtual-confirm-move"
+            type="button"
+            class="btn btn-lime evolve-cta"
+            @click="emit('confirm-use')"
+          >
+            🎲 確定使用此招式
+          </button>
+          <button
+            id="btn-move-reselect"
+            type="button"
+            class="btn btn-secondary reselect-btn"
+            @click="emit('cancel')"
+          >
+            重新選擇招式
+          </button>
+        </div>
+
         <!-- 官方「進化！」招式卡專用兩段式判定介面 -->
-        <div v-if="isEvoCard && evoStep === 'initial'" class="action-panel">
+        <div v-else-if="isEvoCard && evoStep === 'initial'" class="action-panel">
           <button
             id="btn-evolve-success"
             type="button"

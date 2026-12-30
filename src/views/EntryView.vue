@@ -37,13 +37,13 @@ function enter(target) {
 
         <button id="btn-entry-virtual" type="button" class="panel entry-card is-virtual" @click="enter('virtual')">
           <div class="entry-badge-row">
-            <span class="pill pill-dark">籌備中</span>
+            <span class="pill pill-lime">已開放</span>
             <span class="entry-arrow mono">→</span>
           </div>
           <div class="entry-emoji" aria-hidden="true">✨</div>
           <h2 class="entry-name">虛擬骰</h2>
           <p class="entry-desc">
-            免攜帶實體骰子的線上虛擬擲骰對戰模式（規劃開發中，敬請期待）。
+            免帶實體骰子！支援 <strong>與 CPU 對戰</strong> 與 <strong>與朋友對戰</strong>，完整模擬能量骰（最佳／自定義 6 面晶片）與角色骰擲骰判定！
           </p>
         </button>
       </div>

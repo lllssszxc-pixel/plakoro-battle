@@ -8,7 +8,6 @@ import GlobalTopBar from './components/GlobalTopBar.vue'
 import ConfirmModal from './components/ConfirmModal.vue'
 import ToastBar from './components/ToastBar.vue'
 
-// 首頁：實體骰／虛擬骰；實體骰進入四種對戰模式選單
 import EntryView from './views/EntryView.vue'
 import VirtualDiceView from './views/VirtualDiceView.vue'
 import DuelHubView from './views/DuelHubView.vue'
@@ -19,11 +18,21 @@ import DoublesDuelView from './views/DoublesDuelView.vue'
 const VIEW_MAP = {
   entry: { component: EntryView },
   virtual: { component: VirtualDiceView },
-  duel: { component: DuelHubView },
-  'duel-1on1': { component: DuelView },
-  'duel-3on3': { component: TeamDuelView, props: { mode: '3on3' } },
-  'duel-gauntlet': { component: TeamDuelView, props: { mode: 'gauntlet' } },
-  'duel-doubles': { component: DoublesDuelView },
+  duel: { component: DuelHubView, props: { diceMode: 'physical', opponentMode: 'pvp' } },
+  'duel-1on1': { component: DuelView, props: { diceMode: 'physical', opponentMode: 'pvp' } },
+  'duel-3on3': { component: TeamDuelView, props: { mode: '3on3', diceMode: 'physical', opponentMode: 'pvp' } },
+  'duel-gauntlet': { component: TeamDuelView, props: { mode: 'gauntlet', diceMode: 'physical', opponentMode: 'pvp' } },
+  'duel-doubles': { component: DoublesDuelView, props: { diceMode: 'physical', opponentMode: 'pvp' } },
+  'virtual-hub-cpu': { component: DuelHubView, props: { diceMode: 'virtual', opponentMode: 'cpu' } },
+  'virtual-hub-pvp': { component: DuelHubView, props: { diceMode: 'virtual', opponentMode: 'pvp' } },
+  'virtual-cpu-1on1': { component: DuelView, props: { diceMode: 'virtual', opponentMode: 'cpu' } },
+  'virtual-cpu-3on3': { component: TeamDuelView, props: { mode: '3on3', diceMode: 'virtual', opponentMode: 'cpu' } },
+  'virtual-cpu-gauntlet': { component: TeamDuelView, props: { mode: 'gauntlet', diceMode: 'virtual', opponentMode: 'cpu' } },
+  'virtual-cpu-doubles': { component: DoublesDuelView, props: { diceMode: 'virtual', opponentMode: 'cpu' } },
+  'virtual-pvp-1on1': { component: DuelView, props: { diceMode: 'virtual', opponentMode: 'pvp' } },
+  'virtual-pvp-3on3': { component: TeamDuelView, props: { mode: '3on3', diceMode: 'virtual', opponentMode: 'pvp' } },
+  'virtual-pvp-gauntlet': { component: TeamDuelView, props: { mode: 'gauntlet', diceMode: 'virtual', opponentMode: 'pvp' } },
+  'virtual-pvp-doubles': { component: DoublesDuelView, props: { diceMode: 'virtual', opponentMode: 'pvp' } },
 }
 
 const { currentView } = useNavigation()

@@ -1,6 +1,6 @@
 <script setup>
-import { ref, computed } from 'vue'
-import { FIGHTERS, STANDARD_HP } from '../data/fighters'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
+import { FIGHTERS, STANDARD_HP, ORIENTATIONS } from '../data/fighters'
 import { resolveMoveOutcome } from '../utils/battleMath'
 import {
   isEvoMoveLocked,
@@ -11,6 +11,11 @@ import {
   getStageLabel,
   getMoveCooldownKey,
 } from '../utils/evolution'
+import {
+  createOptimalDiceSet,
+  cloneDiceList,
+} from '../utils/virtualDice'
+import { chooseCpuMove, chooseCpuSealMove } from '../utils/cpuAi'
 import { useI18n } from '../i18n'
 import { useNavigation } from '../composables/useNavigation'
 import { useStore } from '../composables/useStore'
@@ -22,13 +27,30 @@ import FighterPickerModal from '../components/FighterPickerModal.vue'
 import MoveCardModal from '../components/MoveCardModal.vue'
 import MovePickerModal from '../components/MovePickerModal.vue'
 import SealMoveModal from '../components/SealMoveModal.vue'
+import EnergyDiceConfigModal from '../components/EnergyDiceConfigModal.vue'
+import SelectDiceModal from '../components/SelectDiceModal.vue'
+import VirtualRollModal from '../components/VirtualRollModal.vue'
+
+const props = defineProps({
+  diceMode: { type: String, default: 'physical' }, // 'physical' | 'virtual'
+  opponentMode: { type: String, default: 'pvp' }, // 'pvp' | 'cpu'
+})
 
 const SELECTABLE_FIGHTERS = FIGHTERS.filter((f) => f.series !== 'evolution')
 
 const { t, pickText } = useI18n()
-const { navigate } = useNavigation()
+const { currentView, navigate, parentHubFor } = useNavigation()
 const { showToast } = useStore()
 const { playClick, playRoll, playEvolve } = useSound()
+
+const isVirtual = computed(() => props.diceMode === 'virtual')
+const isCpu = computed(() => isVirtual.value && props.opponentMode === 'cpu')
+const labelA = computed(() => (isCpu.value ? '玩家' : t('trainerA')))
+const labelB = computed(() => (isCpu.value ? 'CPU' : t('trainerB')))
+const modeHeaderTitle = computed(() => {
+  if (!isVirtual.value) return `${t('modeDuel')} · ${t('format1on1')}`
+  return `虛擬骰 (${isCpu.value ? 'CPU' : '朋友'}) · ${t('format1on1')}`
+})
 
 const phase = ref('secret') // 'secret' | 'battle' | 'finished'
 const firstPlayer = ref('A') // 'A' | 'B'
@@ -47,6 +69,28 @@ const evo2MovesA = ref([])
 const evo2MovesB = ref([])
 const movesCollapsedA = ref(false)
 const movesCollapsedB = ref(false)
+
+// 虛擬骰能量骰設定與對戰動態狀態
+const energyDiceA = ref([])
+const energyDiceB = ref([])
+const diceModeA = ref('optimal')
+const diceModeB = ref('optimal')
+const bonusDiceA = ref([]) // 額外臨時/進化獎勵骰
+const bonusDiceB = ref([])
+const energyDeltaA = ref(0)
+const energyDeltaB = ref(0)
+const fixedOrientA = ref('')
+const fixedOrientB = ref('')
+const blockCharDieA = ref(false)
+const blockCharDieB = ref(false)
+
+const diceCfgModal = ref(null) // { context: 'setup' | 'bonus', side, count, mode, dice, title, subtitle, after? }
+const selectDicePrompt = ref(null) // { side, move, requiredCount, groups }
+const virtualRollPrompt = ref(null) // { side, move, diceToRoll, fixedOrientKey, blockCharDie, isCpu }
+let cpuTimer = null
+onBeforeUnmount(() => {
+  if (cpuTimer) clearTimeout(cpuTimer)
+})
 
 const evoStageA = ref(0)
 const evoStageB = ref(0)
@@ -87,6 +131,16 @@ function pushHistory() {
     roundNo: roundNo.value,
     winnerText: winnerText.value,
     battleLog: [...battleLog.value],
+    energyDiceA: cloneDiceList(energyDiceA.value),
+    energyDiceB: cloneDiceList(energyDiceB.value),
+    bonusDiceA: cloneDiceList(bonusDiceA.value),
+    bonusDiceB: cloneDiceList(bonusDiceB.value),
+    energyDeltaA: energyDeltaA.value,
+    energyDeltaB: energyDeltaB.value,
+    fixedOrientA: fixedOrientA.value,
+    fixedOrientB: fixedOrientB.value,
+    blockCharDieA: blockCharDieA.value,
+    blockCharDieB: blockCharDieB.value,
   })
   if (history.value.length > 60) history.value.shift()
 }
@@ -94,8 +148,12 @@ function pushHistory() {
 function undoLastAction() {
   const prev = history.value.pop()
   if (!prev) return
+  if (cpuTimer) clearTimeout(cpuTimer)
   zoomedMove.value = null
   sealPrompt.value = null
+  selectDicePrompt.value = null
+  virtualRollPrompt.value = null
+  diceCfgModal.value = null
   phase.value = prev.phase
   evoStageA.value = prev.evoStageA
   evoStageB.value = prev.evoStageB
@@ -113,6 +171,16 @@ function undoLastAction() {
   roundNo.value = prev.roundNo
   winnerText.value = prev.winnerText
   battleLog.value = prev.battleLog
+  if (prev.energyDiceA) energyDiceA.value = cloneDiceList(prev.energyDiceA)
+  if (prev.energyDiceB) energyDiceB.value = cloneDiceList(prev.energyDiceB)
+  bonusDiceA.value = cloneDiceList(prev.bonusDiceA || [])
+  bonusDiceB.value = cloneDiceList(prev.bonusDiceB || [])
+  energyDeltaA.value = prev.energyDeltaA || 0
+  energyDeltaB.value = prev.energyDeltaB || 0
+  fixedOrientA.value = prev.fixedOrientA || ''
+  fixedOrientB.value = prev.fixedOrientB || ''
+  blockCharDieA.value = Boolean(prev.blockCharDieA)
+  blockCharDieB.value = Boolean(prev.blockCharDieB)
   playClick()
   showToast('已回到上一個動作前的狀態')
 }
@@ -126,7 +194,8 @@ const currentMoves = computed(() => (secretSide.value === 'A' ? movesA.value : m
 const currentEvo1Moves = computed(() => (secretSide.value === 'A' ? evo1MovesA.value : evo1MovesB.value))
 const currentEvo2Moves = computed(() => (secretSide.value === 'A' ? evo2MovesA.value : evo2MovesB.value))
 const currentUseEvoSet = computed(() => (secretSide.value === 'A' ? useEvoSetA.value : useEvoSetB.value))
-const currentCollapsed = computed(() => (secretSide.value === 'A' ? movesCollapsedA.value : movesCollapsedB.value))
+const currentDiceMode = computed(() => (secretSide.value === 'A' ? diceModeA.value : diceModeB.value))
+const currentEnergyDice = computed(() => (secretSide.value === 'A' ? energyDiceA.value : energyDiceB.value))
 
 const currentBaseSelectedMoves = computed(() =>
   currentPick.value ? currentMoves.value.map((i) => currentPick.value.moves[i]).filter(Boolean) : []
@@ -194,11 +263,17 @@ function skipCooldownTurn(side) {
   if (side === 'A') {
     lastMoveA.value = ''
     sealedMoveA.value = ''
+    energyDeltaA.value = 0
+    fixedOrientA.value = ''
+    blockCharDieA.value = false
   } else {
     lastMoveB.value = ''
     sealedMoveB.value = ''
+    energyDeltaB.value = 0
+    fixedOrientB.value = ''
+    blockCharDieB.value = false
   }
-  battleLog.value.unshift(`R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'} 所有招式無法使用，跳過回合`)
+  battleLog.value.unshift(`R${roundNo.value}｜${side === 'A' ? labelA.value : labelB.value} 所有招式無法使用，跳過回合`)
   showToast('已跳過回合，下回合招式恢復使用')
   finishTurnAfterAction()
 }
@@ -206,13 +281,14 @@ function skipCooldownTurn(side) {
 function energyDiceFor(side) {
   const taken = side === 'A' ? turnsA.value : turnsB.value
   const stage = side === 'A' ? evoStageA.value : evoStageB.value
-  return 3 + stage - (side === firstPlayer.value && taken === 0 ? 1 : 0)
+  const delta = side === 'A' ? energyDeltaA.value : energyDeltaB.value
+  return Math.max(0, 3 + stage + delta - (side === firstPlayer.value && taken === 0 ? 1 : 0))
 }
 
 function randomizeFirst() {
   firstPlayer.value = Math.random() < 0.5 ? 'A' : 'B'
   playClick()
-  showToast(`抽籤結果：${firstPlayer.value === 'A' ? t('trainerA') : t('trainerB')} 先攻！`)
+  showToast(`抽籤結果：${firstPlayer.value === 'A' ? labelA.value : labelB.value} 先攻！`)
 }
 
 function openMovePicker() {
@@ -225,7 +301,71 @@ function confirmMovePicker() {
   movePickerOpen.value = false
   if (secretSide.value === 'A') movesCollapsedA.value = true
   else movesCollapsedB.value = true
+  // 若為最佳配置，重算能量骰（處理龍/無屬性依招式更新）
+  if (isVirtual.value && currentPick.value) {
+    if (secretSide.value === 'A' && diceModeA.value === 'optimal') {
+      energyDiceA.value = createOptimalDiceSet(pickA.value, currentBaseSelectedMoves.value, 3)
+    } else if (secretSide.value === 'B' && diceModeB.value === 'optimal') {
+      energyDiceB.value = createOptimalDiceSet(pickB.value, currentBaseSelectedMoves.value, 3)
+    }
+  }
   playClick()
+}
+
+function openSetupDiceConfig() {
+  if (!currentPick.value) return
+  const side = secretSide.value
+  diceCfgModal.value = {
+    context: 'setup',
+    side,
+    fighter: currentPick.value,
+    selectedMoves: currentBaseSelectedMoves.value,
+    count: 3,
+    mode: side === 'A' ? diceModeA.value : diceModeB.value,
+    dice: cloneDiceList(side === 'A' ? energyDiceA.value : energyDiceB.value),
+    title: `${side === 'A' ? labelA.value : labelB.value} 能量骰配置`,
+    subtitle: '預設 3 顆能量骰；可選「最佳配置（純屬性骰）」或「自定義 6 面晶片」。',
+    allowClose: true,
+    confirmLabel: '✓ 確認能量骰配置',
+  }
+  playClick()
+}
+
+function onDiceConfigConfirm(payload) {
+  const cfg = diceCfgModal.value
+  diceCfgModal.value = null
+  if (!cfg) return
+
+  if (cfg.context === 'setup') {
+    if (cfg.side === 'A') {
+      diceModeA.value = payload.mode
+      energyDiceA.value = cloneDiceList(payload.dice)
+    } else {
+      diceModeB.value = payload.mode
+      energyDiceB.value = cloneDiceList(payload.dice)
+    }
+    playClick()
+    showToast(`已更新能量骰（${payload.mode === 'optimal' ? '最佳配置' : '自定義'}）`)
+    return
+  }
+
+  // 對戰中：進化或能量骰增加招式額外配置（Req 6）
+  if (cfg.side === 'A') {
+    if (cfg.targetPool === 'permanent') {
+      energyDiceA.value = [...energyDiceA.value, ...cloneDiceList(payload.dice)]
+    } else {
+      bonusDiceA.value = [...bonusDiceA.value, ...cloneDiceList(payload.dice)]
+    }
+  } else {
+    if (cfg.targetPool === 'permanent') {
+      energyDiceB.value = [...energyDiceB.value, ...cloneDiceList(payload.dice)]
+    } else {
+      bonusDiceB.value = [...bonusDiceB.value, ...cloneDiceList(payload.dice)]
+    }
+  }
+  playClick()
+  showToast(`已新增 ${payload.dice.length} 顆能量骰（${payload.mode === 'optimal' ? '最佳配置' : '自定義'}）！`)
+  if (typeof cfg.after === 'function') cfg.after()
 }
 
 function onSelectFighter(fighter, autoCollapse = false) {
@@ -236,6 +376,7 @@ function onSelectFighter(fighter, autoCollapse = false) {
   const evo2Default = fighter.evolutionLine?.[1]
     ? [0, 1, 2, 3].filter((i) => i < fighter.evolutionLine[1].moves.length)
     : []
+  const pickedBaseMoves = defaultMoves.map((i) => fighter.moves[i]).filter(Boolean)
   if (secretSide.value === 'A') {
     pickA.value = fighter
     useEvoSetA.value = false
@@ -243,6 +384,8 @@ function onSelectFighter(fighter, autoCollapse = false) {
     evo1MovesA.value = evo1Default
     evo2MovesA.value = evo2Default
     movesCollapsedA.value = true
+    diceModeA.value = 'optimal'
+    energyDiceA.value = createOptimalDiceSet(fighter, pickedBaseMoves, 3)
   } else {
     pickB.value = fighter
     useEvoSetB.value = false
@@ -250,6 +393,8 @@ function onSelectFighter(fighter, autoCollapse = false) {
     evo1MovesB.value = evo1Default
     evo2MovesB.value = evo2Default
     movesCollapsedB.value = true
+    diceModeB.value = 'optimal'
+    energyDiceB.value = createOptimalDiceSet(fighter, pickedBaseMoves, 3)
   }
   pickerOpen.value = false
   if (!autoCollapse) movePickerOpen.value = true
@@ -320,17 +465,33 @@ function toggleEvoMove(stageIdx, mIdx) {
   }
 }
 
+function assignRandomCpuPick() {
+  const cpuFighter = SELECTABLE_FIGHTERS[Math.floor(Math.random() * SELECTABLE_FIGHTERS.length)]
+  const defaultMoves = [0, 1, 2, 3].filter((i) => i < cpuFighter.moves.length)
+  pickB.value = cpuFighter
+  useEvoSetB.value = Boolean(cpuFighter.canEvolve)
+  movesB.value = defaultMoves
+  evo1MovesB.value = cpuFighter.evolutionLine?.[0] ? [0, 1, 2, 3].filter((i) => i < cpuFighter.evolutionLine[0].moves.length) : []
+  evo2MovesB.value = cpuFighter.evolutionLine?.[1] ? [0, 1, 2, 3].filter((i) => i < cpuFighter.evolutionLine[1].moves.length) : []
+  diceModeB.value = 'optimal'
+  energyDiceB.value = createOptimalDiceSet(cpuFighter, defaultMoves.map((i) => cpuFighter.moves[i]).filter(Boolean), 3)
+  movesCollapsedB.value = true
+}
+
 function confirmSecret() {
   if (!currentPick.value) {
     showToast('請先選擇 1 隻寶可夢')
     return
   }
-  if (secretSide.value === 'A') {
+  if (secretSide.value === 'A' && !isCpu.value) {
     movesCollapsedA.value = true
     secretSide.value = 'B'
     secretRevealed.value = false
     showToast('玩家 A 已完成暗選！請交給玩家 B')
     return
+  }
+  if (isCpu.value) {
+    assignRandomCpuPick()
   }
   movesCollapsedB.value = true
   evoStageA.value = 0
@@ -340,6 +501,25 @@ function confirmSecret() {
   sealedMoveA.value = ''
   sealedMoveB.value = ''
   sealPrompt.value = null
+  bonusDiceA.value = []
+  bonusDiceB.value = []
+  energyDeltaA.value = 0
+  energyDeltaB.value = 0
+  fixedOrientA.value = ''
+  fixedOrientB.value = ''
+  blockCharDieA.value = false
+  blockCharDieB.value = false
+  selectDicePrompt.value = null
+  virtualRollPrompt.value = null
+  diceCfgModal.value = null
+  if (isVirtual.value) {
+    if (energyDiceA.value.length < 3) {
+      energyDiceA.value = createOptimalDiceSet(pickA.value, activeMovesA.value, 3)
+    }
+    if (energyDiceB.value.length < 3) {
+      energyDiceB.value = createOptimalDiceSet(pickB.value, activeMovesB.value, 3)
+    }
+  }
   maxHpA.value = STANDARD_HP
   maxHpB.value = STANDARD_HP
   hpA.value = STANDARD_HP
@@ -351,14 +531,16 @@ function confirmSecret() {
   winnerText.value = ''
   history.value = []
   battleLog.value = [
-    `開打！${firstPlayer.value === 'A' ? t('trainerA') : t('trainerB')} 先攻（先攻首回合 2 顆能量骰，後續皆為 3 顆）`,
+    `開打！${firstPlayer.value === 'A' ? labelA.value : labelB.value} 先攻（先攻首回合 2 顆能量骰，後續皆為 3 顆）`,
   ]
   phase.value = 'battle'
   playClick()
+  maybeScheduleCpuTurn()
 }
 
 function openMoveCard(side, move) {
-  if (phase.value !== 'battle' || currentTurn.value !== side || sealPrompt.value) return
+  if (phase.value !== 'battle' || currentTurn.value !== side || sealPrompt.value || virtualRollPrompt.value || selectDicePrompt.value || diceCfgModal.value) return
+  if (isCpu.value && side === 'B') return
   if (isMoveSealed(side, move)) {
     showToast(`「${move.name}」已被對手封鎖，本回合無法使用！`)
     return
@@ -370,6 +552,317 @@ function openMoveCard(side, move) {
   playClick()
   zoomedMove.value = { side, move }
 }
+
+// 虛擬骰：在 MoveCardModal 點擊「確定使用此招式」（Req 10, 11, 12, 13）
+function handleVirtualMoveConfirm() {
+  const info = zoomedMove.value
+  zoomedMove.value = null
+  if (!info) return
+  const { side, move } = info
+  const isA = side === 'A'
+  const basePool = isA ? energyDiceA.value : energyDiceB.value
+  const extraPool = isA ? bonusDiceA.value : bonusDiceB.value
+  const fullPool = [...basePool, ...extraPool]
+  const needCount = Math.min(fullPool.length, energyDiceFor(side))
+
+  // 若進化卡免費或顆數等於現有骰池，直接進擲骰；若受減骰效果影響（needCount < fullPool.length），先讓玩家選要丟哪幾顆（Req 12）
+  if (!move.isEvolutionCard && needCount > 0 && needCount < fullPool.length) {
+    selectDicePrompt.value = {
+      side,
+      move,
+      requiredCount: needCount,
+      groups: [
+        {
+          key: side,
+          label: `${isA ? labelA.value : labelB.value} 能量骰池`,
+          badge: `可用 ${needCount} 顆`,
+          dice: fullPool,
+        },
+      ],
+    }
+    showToast(`請先選擇本回合要擲出的 ${needCount} 顆能量骰`)
+    return
+  }
+
+  launchVirtualRoll(side, move, fullPool.slice(0, needCount))
+}
+
+function onSelectDiceConfirm(chosenDice) {
+  const p = selectDicePrompt.value
+  selectDicePrompt.value = null
+  if (!p) return
+  launchVirtualRoll(p.side, p.move, chosenDice)
+}
+
+function launchVirtualRoll(side, move, diceToRoll, cpuFlag = false) {
+  const isA = side === 'A'
+  virtualRollPrompt.value = {
+    side,
+    move,
+    diceToRoll,
+    fixedOrientKey: isA ? fixedOrientA.value : fixedOrientB.value,
+    blockCharDie: isA ? blockCharDieA.value : blockCharDieB.value,
+    isCpu: cpuFlag,
+  }
+}
+
+function onVirtualRollComplete(result) {
+  const p = virtualRollPrompt.value
+  virtualRollPrompt.value = null
+  if (!p) return
+  const { side, move } = p
+  const isA = side === 'A'
+
+  pushHistory()
+
+  // 消耗本回合的臨時狀態（減骰/加骰/固定方向/禁角色骰）
+  if (isA) {
+    bonusDiceA.value = []
+    energyDeltaA.value = 0
+    fixedOrientA.value = ''
+    blockCharDieA.value = false
+  } else {
+    bonusDiceB.value = []
+    energyDeltaB.value = 0
+    fixedOrientB.value = ''
+    blockCharDieB.value = false
+  }
+
+  // 能量不足失敗
+  if (!move.isEvolutionCard && !result.energySuccess) {
+    if (isA) lastMoveA.value = ''
+    else lastMoveB.value = ''
+    battleLog.value.unshift(`R${roundNo.value}｜${isA ? labelA.value : labelB.value}「${move.name}」虛擬擲骰能量不足，招式失敗！`)
+    showToast('能量不足，招式失敗！回合結束')
+    finishTurnAfterAction()
+    return
+  }
+
+  if (isA) lastMoveA.value = getMoveCooldownKey(move)
+  else lastMoveB.value = getMoveCooldownKey(move)
+
+  // 進化卡處理（Req 6 + 兩段判定）
+  if (move.isEvolutionCard) {
+    if (result.evoSuccess) {
+      const baseFighter = isA ? pickA.value : pickB.value
+      const stage = isA ? evoStageA.value : evoStageB.value
+      const nextEv = getNextStageInfo(baseFighter, stage)
+      const nextName = getNextStageName(baseFighter, stage, pickText)
+      if (nextEv) {
+        if (isA) {
+          evoStageA.value = stage + 1
+          maxHpA.value = nextEv.maxHp
+          hpA.value = Math.min(nextEv.maxHp, hpA.value + 30)
+          sealedMoveA.value = ''
+        } else {
+          evoStageB.value = stage + 1
+          maxHpB.value = nextEv.maxHp
+          hpB.value = Math.min(nextEv.maxHp, hpB.value + 30)
+          sealedMoveB.value = ''
+        }
+        playEvolve()
+        const extraTurn = result.orient?.key === 'stand'
+        const afterEvo = () => {
+          if (extraTurn) {
+            if (isA) turnsA.value += 1
+            else turnsB.value += 1
+            battleLog.value.unshift(`R${roundNo.value}｜${isA ? labelA.value : labelB.value} 進化成功成為「${nextName}」並擲出【${result.orient.label}】→ 再進行一回合！`)
+            showToast(`進化成功！${nextName}（擲出站立，再行動一回合！）`)
+            maybeScheduleCpuTurn()
+            return
+          }
+          battleLog.value.unshift(`R${roundNo.value}｜${isA ? labelA.value : labelB.value} 進化成功成為「${nextName}」（擲出【${result.orient.label}】結束回合）`)
+          showToast(`進化成功！${nextName}`)
+          finishTurnAfterAction()
+        }
+        // CPU 自動新增 1 顆最佳純屬性骰；玩家跳出配置視窗（Req 6）
+        if (p.isCpu) {
+          const evoDisplay = isA ? displayA.value : displayB.value
+          const newDie = createOptimalDiceSet(evoDisplay, isA ? activeMovesA.value : activeMovesB.value, 1)
+          energyDiceB.value = [...energyDiceB.value, ...newDie]
+          afterEvo()
+        } else {
+          diceCfgModal.value = {
+            context: 'bonus',
+            targetPool: 'permanent',
+            side,
+            fighter: isA ? displayA.value : displayB.value,
+            selectedMoves: isA ? activeMovesA.value : activeMovesB.value,
+            count: 1,
+            mode: 'optimal',
+            dice: createOptimalDiceSet(isA ? displayA.value : displayB.value, isA ? activeMovesA.value : activeMovesB.value, 1),
+            title: `進化成功！新增 1 顆能量骰`,
+            subtitle: `已進化為「${nextName}」，請配置永久新增的能量骰（最佳／自定義）。`,
+            allowClose: false,
+            confirmLabel: '✓ 加入能量骰並繼續',
+            after: afterEvo,
+          }
+        }
+        return
+      }
+    }
+    // 進化失敗
+    if (isA) sealedMoveA.value = ''
+    else sealedMoveB.value = ''
+    if (isEvoFailureExtraTurn(move, result.orient.key)) {
+      if (isA) turnsA.value += 1
+      else turnsB.value += 1
+      battleLog.value.unshift(`R${roundNo.value}｜${isA ? labelA.value : labelB.value}「進化！」未成功，但擲出【${result.orient.label}】→ 再進行一回合！`)
+      showToast('進化失敗，但擲出站立！可再行動一回合')
+      maybeScheduleCpuTurn()
+      return
+    }
+    battleLog.value.unshift(`R${roundNo.value}｜${isA ? labelA.value : labelB.value}「進化！」失敗（【${result.orient.label}】）`)
+    finishTurnAfterAction()
+    return
+  }
+
+  // 一般招式結算（含連擲 bonus + 能量數量 bonus）
+  const atk = isA ? displayA.value : displayB.value
+  const def = isA ? displayB.value : displayA.value
+  const res = resolveMoveOutcome(move, result.orient.key, move.type || atk.type, def.weakness)
+  const sp = result.specials || {}
+
+  // 避免重複計算「傷害 +XX」和 multiRoll
+  let totalDmg = res.damage
+  if (sp.multiRoll && result.multiHits > 1) {
+    totalDmg += (result.multiHits - 1) * sp.multiRoll.bonusPerHit
+  }
+  if (result.energyBonusDamage > 0) {
+    totalDmg += result.energyBonusDamage
+  }
+
+  if (isA) {
+    hpB.value = Math.max(0, hpB.value - totalDmg)
+    if (res.heal > 0) hpA.value = Math.min(maxHpA.value, hpA.value + res.heal)
+    if (res.selfDamage > 0) hpA.value = Math.max(0, hpA.value - res.selfDamage)
+  } else {
+    hpA.value = Math.max(0, hpA.value - totalDmg)
+    if (res.heal > 0) hpB.value = Math.min(maxHpB.value, hpB.value + res.heal)
+    if (res.selfDamage > 0) hpB.value = Math.max(0, hpB.value - res.selfDamage)
+  }
+
+  // 套用能量骰增減與角色骰固定／封鎖效果
+  if (sp.energySelfDelta) {
+    if (isA) energyDeltaA.value += sp.energySelfDelta
+    else energyDeltaB.value += sp.energySelfDelta
+  }
+  if (sp.energyOppDelta) {
+    if (isA) energyDeltaB.value += sp.energyOppDelta
+    else energyDeltaA.value += sp.energyOppDelta
+  }
+  if (sp.fixSelfNextOrient) {
+    if (isA) fixedOrientA.value = result.orient.key
+    else fixedOrientB.value = result.orient.key
+  }
+  if (sp.forceOppOrient) {
+    if (isA) fixedOrientB.value = sp.forceOppOrient
+    else fixedOrientA.value = sp.forceOppOrient
+  }
+  if (sp.blockOppCharDie) {
+    if (isA) blockCharDieB.value = true
+    else blockCharDieA.value = true
+  }
+
+  const extras = []
+  if (res.bonusLabel) extras.push(res.bonusLabel)
+  if (result.multiHits > 1) extras.push(`連擲成功 ${result.multiHits} 次`)
+  if (result.energyBonusDamage > 0) extras.push(`能量加傷 +${result.energyBonusDamage}`)
+  if (res.heal) extras.push(`回復 ${res.heal}`)
+  if (sp.energySelfDelta > 0) extras.push(`下回合能量骰 +${sp.energySelfDelta}`)
+  if (sp.energyOppDelta < 0) extras.push(`對手下回合能量骰 ${sp.energyOppDelta}`)
+  if (sp.fixSelfNextOrient) extras.push(`下次固定【${result.orient.label}】`)
+  if (sp.blockOppCharDie) extras.push('對手不能擲角色骰')
+
+  battleLog.value.unshift(
+    `R${roundNo.value}｜${isA ? labelA.value : labelB.value}「${move.name}」【${result.orient.label}】→ ${totalDmg} 傷害${extras.length ? `（${extras.join('、')}）` : ''}`
+  )
+
+  const targetHp = isA ? hpB.value : hpA.value
+  const afterAll = () => {
+    if (res.sealMove && targetHp > 0 && hpA.value > 0 && hpB.value > 0) {
+      if (p.isCpu) {
+        const cpuSeal = chooseCpuSealMove(activeMovesA.value, lastMoveA.value)
+        if (cpuSeal) {
+          sealedMoveA.value = getMoveCooldownKey(cpuSeal)
+          battleLog.value.unshift(`R${roundNo.value}｜CPU 封鎖了 玩家 的「${cpuSeal.name}」！`)
+          showToast(`CPU 封鎖了你的「${cpuSeal.name}」！`)
+        }
+        finishTurnAfterAction()
+        return
+      }
+      sealPrompt.value = { attackerSide: side, targetSide: isA ? 'B' : 'A' }
+      showToast('封鎖效果發動！請選擇要封鎖的對手招式')
+      return
+    }
+    finishTurnAfterAction()
+  }
+
+  // 若招式效果增加自己下回合能量骰（Req 6），彈出配置視窗！
+  if (sp.energySelfDelta > 0 && hpA.value > 0 && hpB.value > 0) {
+    if (p.isCpu) {
+      bonusDiceB.value = createOptimalDiceSet(atk, activeMovesB.value, sp.energySelfDelta)
+      afterAll()
+      return
+    }
+    diceCfgModal.value = {
+      context: 'bonus',
+      targetPool: 'bonus',
+      side,
+      fighter: atk,
+      selectedMoves: isA ? activeMovesA.value : activeMovesB.value,
+      count: sp.energySelfDelta,
+      mode: 'optimal',
+      dice: createOptimalDiceSet(atk, isA ? activeMovesA.value : activeMovesB.value, sp.energySelfDelta),
+      title: `招式效果：能量骰 +${sp.energySelfDelta}`,
+      subtitle: '請配置下回合額外獲得的能量骰（最佳／自定義）。',
+      allowClose: false,
+      confirmLabel: '✓ 確認額外能量骰',
+      after: afterAll,
+    }
+    return
+  }
+
+  afterAll()
+}
+
+function maybeScheduleCpuTurn() {
+  if (cpuTimer) clearTimeout(cpuTimer)
+  if (!isCpu.value || phase.value !== 'battle' || currentTurn.value !== 'B') return
+  cpuTimer = setTimeout(() => {
+    if (!isCpu.value || phase.value !== 'battle' || currentTurn.value !== 'B') return
+    if (allMovesBlocked('B')) {
+      skipCooldownTurn('B')
+      return
+    }
+    const pool = [...energyDiceB.value, ...bonusDiceB.value]
+    const needCount = Math.min(pool.length, energyDiceFor('B'))
+    const diceToRoll = pool.slice(0, needCount)
+    const chosen = chooseCpuMove({
+      attackerDisplay: displayB.value,
+      defenderDisplay: displayA.value,
+      defenderHp: hpA.value,
+      attackerHp: hpB.value,
+      attackerMaxHp: maxHpB.value,
+      evoStage: evoStageB.value,
+      canEvolveNext: Boolean(getNextStageInfo(pickB.value, evoStageB.value)),
+      moves: activeMovesB.value,
+      diceList: diceToRoll,
+      isBlocked: (mv) => isMoveBlocked('B', mv),
+      fixedOrientKey: fixedOrientB.value,
+    })
+    if (!chosen) {
+      skipCooldownTurn('B')
+      return
+    }
+    showToast(`CPU 使用「${chosen.name}」！`)
+    launchVirtualRoll('B', chosen, diceToRoll, true)
+  }, 600)
+}
+
+watch([phase, currentTurn], () => {
+  maybeScheduleCpuTurn()
+})
 
 function finishTurnAfterAction() {
   const acting = currentTurn.value
@@ -384,8 +877,8 @@ function finishTurnAfterAction() {
   if (hpA.value <= 0 || hpB.value <= 0) {
     phase.value = 'finished'
     if (hpA.value <= 0 && hpB.value <= 0) winnerText.value = '雙方平手！'
-    else if (hpA.value <= 0) winnerText.value = `${t('trainerB')} 獲勝！`
-    else winnerText.value = `${t('trainerA')} 獲勝！`
+    else if (hpA.value <= 0) winnerText.value = `${labelB.value} 獲勝！`
+    else winnerText.value = `${labelA.value} 獲勝！`
     battleLog.value.unshift(`對戰結束：${winnerText.value}`)
     return
   }
@@ -540,17 +1033,33 @@ function adjustHp(side, delta) {
   else hpB.value = Math.max(0, Math.min(maxHpB.value, hpB.value + delta))
   if (hpA.value === 0 || hpB.value === 0) {
     phase.value = 'finished'
-    winnerText.value = hpA.value === 0 ? `${t('trainerB')} 獲勝！` : `${t('trainerA')} 獲勝！`
+    winnerText.value = hpA.value === 0 ? `${labelB.value} 獲勝！` : `${labelA.value} 獲勝！`
   }
 }
 
 function resetSecret() {
+  if (cpuTimer) clearTimeout(cpuTimer)
   pickA.value = null
   pickB.value = null
   useEvoSetA.value = false
   useEvoSetB.value = false
   movesCollapsedA.value = false
   movesCollapsedB.value = false
+  energyDiceA.value = []
+  energyDiceB.value = []
+  diceModeA.value = 'optimal'
+  diceModeB.value = 'optimal'
+  bonusDiceA.value = []
+  bonusDiceB.value = []
+  energyDeltaA.value = 0
+  energyDeltaB.value = 0
+  fixedOrientA.value = ''
+  fixedOrientB.value = ''
+  blockCharDieA.value = false
+  blockCharDieB.value = false
+  diceCfgModal.value = null
+  selectDicePrompt.value = null
+  virtualRollPrompt.value = null
   evoStageA.value = 0
   evoStageB.value = 0
   lastMoveA.value = ''
@@ -578,11 +1087,11 @@ function resetSecret() {
     <!-- 暗選設定階段 -->
     <template v-if="phase === 'secret'">
       <ViewHeader
-        :title="`${t('modeDuel')} · ${t('format1on1')}`"
-        subtitle="固定 HP 120｜決定先攻後，雙方暗選 1 隻寶可夢與招式卡，同時翻開進入上下反向對戰"
+        :title="modeHeaderTitle"
+        :subtitle="isVirtual ? (isCpu ? '固定 HP 120｜配置寶可夢、招式與能量骰，挑戰自動出招的 CPU！' : '固定 HP 120｜雙方暗選寶可夢、招式與能量骰，並由系統模擬擲骰判定！') : '固定 HP 120｜決定先攻後，雙方暗選 1 隻寶可夢與招式卡，同時翻開進入上下反向對戰'"
       >
         <template #actions>
-          <button type="button" class="btn btn-secondary" @click="navigate('duel')">
+          <button type="button" class="btn btn-secondary" @click="navigate(parentHubFor(currentView))">
             ← {{ t('duelBackToHub') }}
           </button>
         </template>
@@ -593,10 +1102,10 @@ function resetSecret() {
         <span class="toolbar-lbl">決定先攻玩家：</span>
         <div class="segmented">
           <button type="button" :class="{ active: firstPlayer === 'A' }" @click="firstPlayer = 'A'">
-            玩家 A 先攻（首回 2 骰）
+            {{ labelA }} 先攻（首回 2 骰）
           </button>
           <button type="button" :class="{ active: firstPlayer === 'B' }" @click="firstPlayer = 'B'">
-            玩家 B 先攻（首回 2 骰）
+            {{ labelB }} 先攻（首回 2 骰）
           </button>
         </div>
         <button type="button" class="mini-btn" @click="randomizeFirst">隨機先攻</button>
@@ -605,28 +1114,30 @@ function resetSecret() {
       <section class="panel secret-card">
         <div class="secret-head">
           <div>
-            <h2>暗選模式（目前輪到：{{ secretSide === 'A' ? t('trainerA') : t('trainerB') }}）</h2>
-            <p class="secret-sub">請秘密選擇 1 隻寶可夢與最多 4 張招式卡。</p>
+            <h2>{{ isCpu ? `角色配置（${labelA}）` : `暗選模式（目前輪到：${secretSide === 'A' ? labelA : labelB}）` }}</h2>
+            <p class="secret-sub">
+              {{ isVirtual ? '請選擇 1 隻寶可夢、最多 4 張招式卡與 3 顆能量骰配置。' : '請秘密選擇 1 隻寶可夢與最多 4 張招式卡。' }}
+            </p>
           </div>
-          <button type="button" class="btn btn-secondary" @click="secretRevealed = !secretRevealed">
+          <button v-if="!isCpu" type="button" class="btn btn-secondary" @click="secretRevealed = !secretRevealed">
             {{ secretRevealed ? '隱藏畫面交給對方' : '顯示選擇畫面' }}
           </button>
         </div>
 
-        <div v-if="!secretRevealed" class="secret-cover">
+        <div v-if="!isCpu && !secretRevealed" class="secret-cover">
           <p>
-            <strong>{{ secretSide === 'B' ? '玩家 A 已暗選完畢！' : '' }}</strong>
-            請將螢幕交給 <strong>{{ secretSide === 'A' ? t('trainerA') : t('trainerB') }}</strong> 後點擊顯示。
+            <strong>{{ secretSide === 'B' ? `${labelA} 已暗選完畢！` : '' }}</strong>
+            請將螢幕交給 <strong>{{ secretSide === 'A' ? labelA : labelB }}</strong> 後點擊顯示。
           </p>
           <button type="button" class="btn btn-lime" @click="secretRevealed = true">
-            我是 {{ secretSide === 'A' ? t('trainerA') : t('trainerB') }}，開始暗選
+            我是 {{ secretSide === 'A' ? labelA : labelB }}，開始暗選
           </button>
         </div>
 
         <div v-else class="secret-body">
           <div class="secret-pick-box">
             <button v-if="!currentPick" type="button" class="empty-pick" @click="pickerOpen = true">
-              + 暗選你的寶可夢
+              + {{ isCpu ? '選擇你的寶可夢' : '暗選你的寶可夢' }}
             </button>
 
             <div v-else class="picked-preview">
@@ -670,38 +1181,51 @@ function resetSecret() {
                   </span>
                 </div>
               </div>
-              <button type="button" class="btn btn-secondary edit-moves-btn" @click="openMovePicker">
-                編輯招式（招式卡圖鑑）
-              </button>
+              <div class="setup-action-row">
+                <button v-if="isVirtual" type="button" class="btn btn-secondary dice-cfg-btn" @click="openSetupDiceConfig">
+                  🎲 配置能量骰（{{ currentEnergyDice.length || 3 }} 顆）
+                  <span class="pill pill-soft">{{ currentDiceMode === 'custom' ? '自定義' : '最佳配置' }}</span>
+                </button>
+                <button type="button" class="btn btn-secondary edit-moves-btn" @click="openMovePicker">
+                  編輯招式（招式卡圖鑑）
+                </button>
+              </div>
             </div>
           </div>
 
           <div class="secret-actions">
             <button type="button" class="btn btn-secondary" @click="randomSecretPick">隨機選 1 隻</button>
             <button type="button" class="btn btn-lime" @click="confirmSecret">
-              {{ secretSide === 'A' ? '確認暗選，交給玩家 B →' : '雙方完成暗選，開打！' }}
+              {{ isCpu ? '確認並開始對戰！' : secretSide === 'A' ? `確認暗選，交給 ${labelB} →` : '雙方完成暗選，開打！' }}
             </button>
           </div>
         </div>
       </section>
     </template>
 
-    <!-- 上下反向面對面對戰階段 -->
+    <!-- 對戰階段 -->
     <template v-else>
       <div class="tabletop-layout">
-        <!-- 上方：玩家 B（旋轉 180°） -->
+        <!-- 上方：玩家 B / CPU（PvP 旋轉 180°，CPU 保持正向） -->
         <section
-          class="panel player-half side-b is-flipped"
-          :class="{ 'is-active': currentTurn === 'B' && phase === 'battle' }"
+          class="panel player-half side-b"
+          :class="{
+            'is-flipped': !isCpu,
+            'is-active': currentTurn === 'B' && phase === 'battle',
+          }"
         >
           <div class="half-head">
-            <span class="p-name">{{ t('trainerB') }}</span>
+            <span class="p-name">{{ labelB }}</span>
             <span v-if="evoStageB > 0" class="pill pill-evo">{{ getStageLabel(evoStageB) }}</span>
             <span v-else-if="useEvoSetB" class="pill pill-evo-soft">進化套組</span>
-            <span class="pill" :class="energyDiceFor('B') === 2 ? 'pill-warn' : 'pill-soft'">
-              能量骰 {{ energyDiceFor('B') }} 顆{{ energyDiceFor('B') === 2 ? '（首攻）' : '' }}
+            <span class="pill" :class="energyDiceFor('B') < 3 ? 'pill-warn' : energyDiceFor('B') > 3 ? 'pill-lime' : 'pill-soft'">
+              能量骰 {{ energyDiceFor('B') }} 顆{{ firstPlayer === 'B' && turnsB === 0 ? '（首攻）' : energyDeltaB > 0 ? `（+${energyDeltaB}）` : energyDeltaB < 0 ? `（${energyDeltaB}）` : '' }}
             </span>
-            <span v-if="currentTurn === 'B' && phase === 'battle'" class="pill pill-lime">你的回合</span>
+            <span v-if="fixedOrientB" class="pill pill-fixed">固定方向</span>
+            <span v-if="blockCharDieB" class="pill pill-blocked">禁角色骰</span>
+            <span v-if="currentTurn === 'B' && phase === 'battle'" class="pill pill-lime">
+              {{ isCpu ? 'CPU 思考中…' : '你的回合' }}
+            </span>
           </div>
 
           <div class="half-core">
@@ -735,7 +1259,7 @@ function resetSecret() {
                 'is-cooldown': isMoveOnCooldown('B', mv),
                 'is-sealed': isMoveSealed('B', mv),
               }"
-              :disabled="currentTurn !== 'B' || phase !== 'battle' || isMoveBlocked('B', mv)"
+              :disabled="isCpu || currentTurn !== 'B' || phase !== 'battle' || isMoveBlocked('B', mv)"
               @click="openMoveCard('B', mv)"
             >
               <span class="mv-name">{{ mv.isEvolutionCard ? `✨ ${mv.name}` : mv.name }}</span>
@@ -745,7 +1269,7 @@ function resetSecret() {
             </button>
           </div>
           <button
-            v-if="currentTurn === 'B' && phase === 'battle' && allMovesBlocked('B')"
+            v-if="!isCpu && currentTurn === 'B' && phase === 'battle' && allMovesBlocked('B')"
             type="button"
             class="mini-btn cd-skip-btn"
             @click="skipCooldownTurn('B')"
@@ -756,7 +1280,7 @@ function resetSecret() {
 
         <!-- 中央狀態條 -->
         <div class="mid-bar">
-          <span class="pill pill-dark mono">R{{ roundNo }} · {{ currentTurn === 'A' ? '玩家 A 回合' : '玩家 B 回合' }}</span>
+          <span class="pill pill-dark mono">R{{ roundNo }} · {{ currentTurn === 'A' ? `${labelA} 回合` : `${labelB} 回合` }}</span>
           <div class="mid-btns">
             <button type="button" class="mini-btn" @click="logOpen = !logOpen">紀錄 ({{ battleLog.length }})</button>
             <button
@@ -769,20 +1293,23 @@ function resetSecret() {
             </button>
           </div>
           <span v-if="phase === 'finished'" class="pill pill-lime">{{ winnerText }}</span>
+          <button v-if="phase === 'finished'" type="button" class="mini-btn" @click="resetSecret">再戰一場</button>
         </div>
 
-        <!-- 下方：玩家 A（正向 0°） -->
+        <!-- 下方：玩家 A / 玩家（正向 0°） -->
         <section
           class="panel player-half side-a"
           :class="{ 'is-active': currentTurn === 'A' && phase === 'battle' }"
         >
           <div class="half-head">
-            <span class="p-name">{{ t('trainerA') }}</span>
+            <span class="p-name">{{ labelA }}</span>
             <span v-if="evoStageA > 0" class="pill pill-evo">{{ getStageLabel(evoStageA) }}</span>
             <span v-else-if="useEvoSetA" class="pill pill-evo-soft">進化套組</span>
-            <span class="pill" :class="energyDiceFor('A') === 2 ? 'pill-warn' : 'pill-soft'">
-              能量骰 {{ energyDiceFor('A') }} 顆{{ energyDiceFor('A') === 2 ? '（首攻）' : '' }}
+            <span class="pill" :class="energyDiceFor('A') < 3 ? 'pill-warn' : energyDiceFor('A') > 3 ? 'pill-lime' : 'pill-soft'">
+              能量骰 {{ energyDiceFor('A') }} 顆{{ firstPlayer === 'A' && turnsA === 0 ? '（首攻）' : energyDeltaA > 0 ? `（+${energyDeltaA}）` : energyDeltaA < 0 ? `（${energyDeltaA}）` : '' }}
             </span>
+            <span v-if="fixedOrientA" class="pill pill-fixed">固定方向</span>
+            <span v-if="blockCharDieA" class="pill pill-blocked">禁角色骰</span>
             <span v-if="currentTurn === 'A' && phase === 'battle'" class="pill pill-lime">你的回合</span>
           </div>
 
@@ -848,7 +1375,7 @@ function resetSecret() {
 
     <FighterPickerModal
       :open="pickerOpen"
-      :title="`暗選寶可夢（${secretSide === 'A' ? t('trainerA') : t('trainerB')}）`"
+      :title="`暗選寶可夢（${secretSide === 'A' ? labelA : labelB}）`"
       @close="pickerOpen = false"
       @select="onSelectFighter"
     />
@@ -860,7 +1387,7 @@ function resetSecret() {
       :base-moves="currentMoves"
       :evo1-moves="currentEvo1Moves"
       :evo2-moves="currentEvo2Moves"
-      :title="`${secretSide === 'A' ? t('trainerA') : t('trainerB')} 招式卡選擇`"
+      :title="`${secretSide === 'A' ? labelA : labelB} 招式卡選擇`"
       @update:use-evo-set="setUseEvoSet"
       @toggle-base="toggleMove"
       @toggle-evo1="(i) => toggleEvoMove(0, i)"
@@ -873,8 +1400,10 @@ function resetSecret() {
       :open="!!zoomedMove"
       :move="zoomedMove?.move"
       :fighter="zoomedMove?.side === 'A' ? displayA : displayB"
-      :rotated="zoomedMove?.side === 'B'"
+      :rotated="!isCpu && zoomedMove?.side === 'B'"
+      :virtual-mode="isVirtual"
       :next-stage-name="zoomedMove ? getNextStageName(zoomedMove.side === 'A' ? pickA : pickB, zoomedMove.side === 'A' ? evoStageA : evoStageB, pickText) : ''"
+      @confirm-use="handleVirtualMoveConfirm"
       @fail="handleMoveFail"
       @evolve-success="handleEvolveSuccess"
       @select-orientation="handleOrientationSelect"
@@ -886,9 +1415,49 @@ function resetSecret() {
       :target-fighter="sealPrompt?.targetSide === 'A' ? displayA : displayB"
       :moves="sealPrompt?.targetSide === 'A' ? activeMovesA : activeMovesB"
       :cooldown-move-key="sealPrompt?.targetSide === 'A' ? lastMoveA : lastMoveB"
-      :rotated="sealPrompt?.attackerSide === 'B'"
+      :rotated="!isCpu && sealPrompt?.attackerSide === 'B'"
       @select="onSealSelect"
       @skip="onSealSkip"
+    />
+
+    <EnergyDiceConfigModal
+      :open="!!diceCfgModal"
+      :fighter="diceCfgModal?.fighter || null"
+      :selected-moves="diceCfgModal?.selectedMoves || []"
+      :dice-list="diceCfgModal?.dice || []"
+      :count="diceCfgModal?.count || 3"
+      :mode="diceCfgModal?.mode || 'optimal'"
+      :title="diceCfgModal?.title || '配置能量骰'"
+      :subtitle="diceCfgModal?.subtitle || ''"
+      :confirm-label="diceCfgModal?.confirmLabel || '✓ 確認能量骰配置'"
+      :allow-close="diceCfgModal?.allowClose !== false"
+      @close="diceCfgModal = null"
+      @confirm="onDiceConfigConfirm"
+    />
+
+    <SelectDiceModal
+      :open="!!selectDicePrompt"
+      :title="`選擇本回合能量骰（需選 ${selectDicePrompt?.requiredCount || 0} 顆）`"
+      :subtitle="`受到能量骰數限制，請先勾選要擲出的能量骰，再進入擲骰。`"
+      :groups="selectDicePrompt?.groups || []"
+      :max-select="selectDicePrompt?.requiredCount || 0"
+      :rotated="!isCpu && selectDicePrompt?.side === 'B'"
+      @cancel="selectDicePrompt = null"
+      @confirm="onSelectDiceConfirm"
+    />
+
+    <VirtualRollModal
+      :open="!!virtualRollPrompt"
+      :move="virtualRollPrompt?.move || null"
+      :fighter="virtualRollPrompt?.side === 'A' ? displayA : displayB"
+      :dice-to-roll="virtualRollPrompt?.diceToRoll || []"
+      :fixed-orient-key="virtualRollPrompt?.fixedOrientKey || ''"
+      :block-char-die="virtualRollPrompt?.blockCharDie || false"
+      :is-cpu="virtualRollPrompt?.isCpu || false"
+      :actor-label="virtualRollPrompt?.side === 'A' ? labelA : labelB"
+      :rotated="!isCpu && virtualRollPrompt?.side === 'B'"
+      @cancel="virtualRollPrompt = null"
+      @complete="onVirtualRollComplete"
     />
   </main>
 </template>
@@ -1346,5 +1915,24 @@ function resetSecret() {
   background: #6b33a8;
   padding: 2px 6px;
   border-radius: 999px;
+}
+.setup-action-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.dice-cfg-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.pill-fixed {
+  background: #e3f2fd;
+  color: #0d47a1;
+}
+.pill-blocked {
+  background: #ffebee;
+  color: #b71c1c;
 }
 </style>
