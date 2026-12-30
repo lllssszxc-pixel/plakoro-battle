@@ -62,6 +62,33 @@ const groupedEffects = computed(() => {
 })
 
 const ownerName = computed(() => (props.fighter ? pickText(props.fighter.name) : ''))
+
+const INLINE_ORIENT_MAP = {
+  站立: 'stand',
+  倒立: 'upside',
+  仰躺: 'faceup',
+  趴臥: 'facedown',
+  '橫躺（左）': 'left',
+  '橫躺（右）': 'right',
+}
+
+function splitEffectParts(text) {
+  if (!text) return []
+  const parts = []
+  const re = /【(站立|倒立|仰躺|趴臥|橫躺（左）|橫躺（右）)】/g
+  let last = 0
+  let m
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) parts.push({ kind: 'text', value: text.slice(last, m.index) })
+    const key = INLINE_ORIENT_MAP[m[1]]
+    const orient = ORIENTATIONS.find((o) => o.key === key)
+    if (orient) parts.push({ kind: 'icon', value: orient.icon, label: orient.label })
+    else parts.push({ kind: 'text', value: m[0] })
+    last = re.lastIndex
+  }
+  if (last < text.length) parts.push({ kind: 'text', value: text.slice(last) })
+  return parts
+}
 </script>
 
 <template>
@@ -131,16 +158,22 @@ const ownerName = computed(() => (props.fighter ? pickText(props.fighter.name) :
             <strong>{{ nextStageName || '下一階段' }}</strong>（HP+30、能量骰+1）
           </span>
         </div>
-        <template v-else-if="groupedEffects.length">
+        <div v-else-if="move.alwaysEffect || groupedEffects.length" class="pk-eff-stack">
+          <div v-if="move.alwaysEffect" class="pk-always-row">{{ move.alwaysEffect }}</div>
           <div v-for="(grp, gi) in groupedEffects" :key="gi" class="pk-eff-row">
             <div class="pk-eff-icons">
               <span v-for="o in grp.orients" :key="o.key" class="pk-eff-die" :title="o.label">
                 <img :src="o.icon" :alt="o.label" />
               </span>
             </div>
-            <span class="pk-eff-text">{{ grp.text }}</span>
+            <span class="pk-eff-text">
+              <template v-for="(pt, pi) in splitEffectParts(grp.text)" :key="pi">
+                <img v-if="pt.kind === 'icon'" :src="pt.value" :alt="pt.label" :title="pt.label" class="pk-inline-die" />
+                <template v-else>{{ pt.value }}</template>
+              </template>
+            </span>
           </div>
-        </template>
+        </div>
         <div v-else class="pk-eff-row">
           <span class="pk-eff-text">{{ move.note || '僅基礎傷害' }}</span>
         </div>
@@ -622,5 +655,36 @@ const ownerName = computed(() => (props.fighter ? pickText(props.fighter.name) :
   padding: 4px 10px;
   border-radius: 999px;
   border: 1.5px solid #6b33a8;
+}
+.pk-eff-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+}
+.pk-always-row {
+  color: #ffe97a;
+  font-size: 11.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  padding-bottom: 2px;
+  border-bottom: 1px dashed rgba(255, 233, 122, 0.35);
+}
+.is-compact .pk-always-row {
+  font-size: 9.5px;
+}
+.pk-inline-die {
+  width: 15px;
+  height: 15px;
+  object-fit: contain;
+  vertical-align: -3px;
+  margin: 0 1px;
+  display: inline-block;
+  filter: drop-shadow(0 0 1px rgba(255, 255, 255, 0.85));
+}
+.is-compact .pk-inline-die {
+  width: 12px;
+  height: 12px;
+  vertical-align: -2px;
 }
 </style>

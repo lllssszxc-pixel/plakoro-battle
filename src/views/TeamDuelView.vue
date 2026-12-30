@@ -27,6 +27,8 @@ import SealMoveModal from '../components/SealMoveModal.vue'
 import EnergyDiceConfigModal from '../components/EnergyDiceConfigModal.vue'
 import SelectDiceModal from '../components/SelectDiceModal.vue'
 import VirtualRollModal from '../components/VirtualRollModal.vue'
+import SwitchRuleModal from '../components/SwitchRuleModal.vue'
+import SwitchCharRollModal from '../components/SwitchCharRollModal.vue'
 
 const SELECTABLE_FIGHTERS = FIGHTERS.filter((f) => f.series !== 'evolution')
 
@@ -51,8 +53,15 @@ const isVirtual = computed(() => props.diceMode === 'virtual')
 const isCpu = computed(() => isVirtual.value && props.opponentMode === 'cpu')
 const labelA = computed(() => (isCpu.value ? '玩家' : t('trainerA')))
 const labelB = computed(() => (isCpu.value ? 'CPU' : t('trainerB')))
-const allowSwitch = ref(true)
+const allowSwitch = ref(false) // Req 3: 預設不可替換
+const switchRule = ref('charDie') // 'charDie' | 'reduceEnergy'
+const switchRuleModalOpen = ref(false)
+const switchRollPrompt = ref(null) // { side, inSlotIdx }
+const switchReducedEnergy = ref(false) // 當回合替換上場減少能量骰（固定 2 顆）
 const isLeagueSwitch = computed(() => !isGauntlet.value && allowSwitch.value)
+const switchRuleLabel = computed(() =>
+  switchRule.value === 'reduceEnergy' ? '替換減能量骰(2顆)' : '替換擲角色骰'
+)
 
 const modeTitle = computed(() => {
   const fmt = isGauntlet.value ? t('formatGauntlet') : t('format3on3')
@@ -66,7 +75,8 @@ const modeSubtitle = computed(() => {
     return `固定 HP 120｜${diceHint}3 隻制暗選模式：決定先攻後各自選出 3 隻並指定首發。先攻首回合 2 顆能量骰，後續皆為 3 顆；留場維持原血量不回 120。`
   }
   if (allowSwitch.value) {
-    return `固定 HP 120｜${diceHint}可替換（3 隻暗選模式）：決定先攻後選出 3 隻。自己回合可點招式卡攻擊或替換（擲站立骰）；先攻首回合 2 顆骰，後續皆 3 顆。`
+    const rTxt = switchRule.value === 'reduceEnergy' ? '替換上場直接攻擊但只能用 2 顆能量骰' : '替換上場擲角色骰，站立才可繼續'
+    return `固定 HP 120｜${diceHint}可替換（${rTxt}）：決定先攻後選出 3 隻；先攻首回合 2 顆骰，後續皆 3 顆。`
   }
   return `固定 HP 120｜${diceHint}不可替換（3 隻暗選模式）：決定先攻後選出 3 隻並排順序 1、2、3；單邊輪流進攻，HP 歸 0 進下一場。`
 })
@@ -261,6 +271,7 @@ function pushHistory() {
     turnsTakenA: turnsTakenA.value,
     turnsTakenB: turnsTakenB.value,
     pendingBonusAttack: pendingBonusAttack.value,
+    switchReducedEnergy: switchReducedEnergy.value,
     boutIndex: boutIndex.value,
     activeIdxA: activeIdxA.value,
     activeIdxB: activeIdxB.value,
@@ -288,12 +299,14 @@ function undoLastAction() {
   diceCfgModal.value = null
   selectDicePrompt.value = null
   virtualRollPrompt.value = null
+  switchRollPrompt.value = null
   switchModalSide.value = null
   phase.value = prev.phase
   currentTurnSide.value = prev.currentTurnSide
   turnsTakenA.value = prev.turnsTakenA
   turnsTakenB.value = prev.turnsTakenB
   pendingBonusAttack.value = prev.pendingBonusAttack
+  switchReducedEnergy.value = Boolean(prev.switchReducedEnergy)
   boutIndex.value = prev.boutIndex
   activeIdxA.value = prev.activeIdxA
   activeIdxB.value = prev.activeIdxB
@@ -318,6 +331,9 @@ const currentRoster = computed(() => (secretSide.value === 'A' ? rosterA.value :
 const currentLead = computed(() => (secretSide.value === 'A' ? leadA.value : leadB.value))
 
 function energyDiceFor(side) {
+  if (switchReducedEnergy.value && side === currentTurnSide.value) {
+    return 2
+  }
   const taken = side === 'A' ? turnsTakenA.value : turnsTakenB.value
   const slot = side === 'A' ? activeA.value : activeB.value
   const stage = slot?.evoStage || 0
@@ -332,10 +348,25 @@ function randomizeFirst() {
 }
 
 function setSwitchRule(val) {
-  if (allowSwitch.value === val) return
-  allowSwitch.value = val
+  if (val) {
+    playClick()
+    switchRuleModalOpen.value = true
+    return
+  }
+  if (!allowSwitch.value) return
+  allowSwitch.value = false
   resetToSecret()
   playClick()
+}
+
+function onSelectSwitchRule(rule) {
+  switchRuleModalOpen.value = false
+  const changed = !allowSwitch.value || switchRule.value !== rule
+  switchRule.value = rule
+  allowSwitch.value = true
+  if (changed && phase.value !== 'secret') resetToSecret()
+  playClick()
+  showToast(`已設定為「可替換 · ${rule === 'reduceEnergy' ? '替換上來減少能量骰（2顆）' : '替換上來後擲角色骰'}」`)
 }
 
 function openPicker(idx) {
@@ -965,6 +996,7 @@ function advanceTurn(actingSide) {
   if (actingSide === 'A') turnsTakenA.value += 1
   else turnsTakenB.value += 1
   pendingBonusAttack.value = false
+  switchReducedEnergy.value = false
   selectedTargetSide.value = null
   currentTurnSide.value = actingSide === 'A' ? 'B' : 'A'
   if (currentTurnSide.value === firstPlayer.value) roundNo.value += 1
@@ -1122,16 +1154,34 @@ function doVoluntarySwitch(side, nextIdx) {
   else activeIdxB.value = nextIdx
   switchModalSide.value = null
 
-  playRoll()
-  const stand = Math.random() < 0.5
-  if (stand) {
+  if (switchRule.value === 'reduceEnergy') {
     pendingBonusAttack.value = true
-    logs.value.unshift(`${isA ? '玩家 A' : '玩家 B'} 替換 ${pickText(slotDisplay(inSlot).name)}，擲出「站立」→ 可馬上攻擊！`)
-    showToast('擲出「站立」！可馬上攻擊')
+    switchReducedEnergy.value = true
+    playClick()
+    logs.value.unshift(`${isA ? labelA.value : labelB.value} 替換 ${pickText(slotDisplay(inSlot).name)}上場，可直接攻擊（本回合限 2 顆能量骰）！`)
+    showToast('替換上場！可直接攻擊（本回合限用 2 顆能量骰）')
+    return
+  }
+
+  // charDie：跳出僅模擬擲角色骰的視窗
+  switchRollPrompt.value = { side, inSlotIdx: nextIdx }
+}
+
+function onSwitchRollComplete(orient) {
+  const p = switchRollPrompt.value
+  switchRollPrompt.value = null
+  if (!p) return
+  const isA = p.side === 'A'
+  const inSlot = (isA ? teamA.value : teamB.value)[p.inSlotIdx]
+  const name = inSlot ? pickText(slotDisplay(inSlot).name) : ''
+  if (orient?.key === 'stand') {
+    pendingBonusAttack.value = true
+    logs.value.unshift(`${isA ? labelA.value : labelB.value} 替換 ${name}，擲出「站立」→ 可繼續本回合！`)
+    showToast('擲出「站立」！可繼續攻擊')
   } else {
-    logs.value.unshift(`${isA ? '玩家 A' : '玩家 B'} 替換 ${pickText(slotDisplay(inSlot).name)}，未站立 → 回合結束！`)
+    logs.value.unshift(`${isA ? labelA.value : labelB.value} 替換 ${name}，擲出「${orient?.label || '非站立'}」→ 回合結束！`)
     showToast('未擲出站立，回合結束')
-    advanceTurn(side)
+    advanceTurn(p.side)
   }
 }
 
@@ -1176,6 +1226,9 @@ function resetToSecret() {
   needSwitchSide.value = null
   boutFinished.value = false
   switchModalSide.value = null
+  switchRollPrompt.value = null
+  switchReducedEnergy.value = false
+  pendingBonusAttack.value = false
   zoomedMove.value = null
   sealPrompt.value = null
   diceCfgModal.value = null
@@ -1215,9 +1268,12 @@ function resetToSecret() {
           <template v-if="!isGauntlet">
             <span class="toolbar-lbl">替換：</span>
             <div class="segmented">
-              <button type="button" :class="{ active: allowSwitch }" @click="setSwitchRule(true)">可替換</button>
               <button type="button" :class="{ active: !allowSwitch }" @click="setSwitchRule(false)">不可替換</button>
+              <button type="button" :class="{ active: allowSwitch }" @click="setSwitchRule(true)">可替換</button>
             </div>
+            <button v-if="allowSwitch" type="button" class="mini-btn" @click="switchRuleModalOpen = true">
+              {{ switchRuleLabel }} ▾
+            </button>
           </template>
         </div>
 
@@ -1351,7 +1407,7 @@ function resetToSecret() {
             <span v-if="activeB?.fixedOrient" class="pill pill-fixed">固定方向</span>
             <span v-if="activeB?.blockCharDie" class="pill pill-blocked">禁角色骰</span>
             <span v-if="currentTurnSide === 'B' && phase === 'battle'" class="pill pill-lime">
-              {{ isCpu ? 'CPU 思考中…' : pendingBonusAttack ? '站立！攻擊' : '你的回合' }}
+              {{ isCpu ? 'CPU 思考中…' : switchReducedEnergy ? '替換上場！限2骰' : pendingBonusAttack ? '站立！攻擊' : '你的回合' }}
             </span>
           </div>
 
@@ -1414,7 +1470,7 @@ function resetToSecret() {
           </div>
 
           <div v-else-if="switchModalSide === 'B' && !isCpu" class="inline-switch">
-            <span class="sw-lbl">主動替換（擲站立骰）：</span>
+            <span class="sw-lbl">主動替換（{{ switchRuleLabel }}）：</span>
             <button
               v-for="item in benchAliveB"
               :key="item.slot.uid"
@@ -1463,7 +1519,7 @@ function resetToSecret() {
             class="mini-btn switch-btn"
             @click="switchModalSide = 'B'"
           >
-            替換角色（擲站立骰）
+            替換角色（{{ switchRuleLabel }}）
           </button>
         </section>
 
@@ -1509,7 +1565,7 @@ function resetToSecret() {
             <span v-if="activeA?.fixedOrient" class="pill pill-fixed">固定方向</span>
             <span v-if="activeA?.blockCharDie" class="pill pill-blocked">禁角色骰</span>
             <span v-if="currentTurnSide === 'A' && phase === 'battle'" class="pill pill-lime">
-              {{ pendingBonusAttack ? '站立！攻擊' : '你的回合' }}
+              {{ switchReducedEnergy ? '替換上場！限2骰' : pendingBonusAttack ? '站立！攻擊' : '你的回合' }}
             </span>
           </div>
 
@@ -1572,7 +1628,7 @@ function resetToSecret() {
           </div>
 
           <div v-else-if="switchModalSide === 'A'" class="inline-switch">
-            <span class="sw-lbl">主動替換（擲站立骰）：</span>
+            <span class="sw-lbl">主動替換（{{ switchRuleLabel }}）：</span>
             <button
               v-for="item in benchAliveA"
               :key="item.slot.uid"
@@ -1621,7 +1677,7 @@ function resetToSecret() {
             class="mini-btn switch-btn"
             @click="switchModalSide = 'A'"
           >
-            替換角色（擲站立骰）
+            替換角色（{{ switchRuleLabel }}）
           </button>
         </section>
       </div>
@@ -1720,6 +1776,22 @@ function resetToSecret() {
       :rotated="!isCpu && virtualRollPrompt?.side === 'B'"
       @cancel="virtualRollPrompt = null"
       @complete="onVirtualRollComplete"
+    />
+
+    <SwitchRuleModal
+      :open="switchRuleModalOpen"
+      :current-rule="switchRule"
+      @select="onSelectSwitchRule"
+      @cancel="switchRuleModalOpen = false"
+    />
+
+    <SwitchCharRollModal
+      :open="!!switchRollPrompt"
+      :fighter="switchRollPrompt ? slotDisplay((switchRollPrompt.side === 'A' ? teamA : teamB)[switchRollPrompt.inSlotIdx]) : null"
+      :actor-label="switchRollPrompt?.side === 'A' ? labelA : labelB"
+      :rotated="!isCpu && switchRollPrompt?.side === 'B'"
+      @complete="onSwitchRollComplete"
+      @cancel="switchRollPrompt = null"
     />
   </main>
 </template>

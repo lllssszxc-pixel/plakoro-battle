@@ -11,7 +11,7 @@ import {
   getStageLabel,
   getMoveCooldownKey,
 } from '../utils/evolution'
-import { createOptimalDiceSet, cloneDiceList } from '../utils/virtualDice'
+import { createOptimalDiceSet, cloneDiceList, parseMoveSpecials } from '../utils/virtualDice'
 import { chooseCpuTarget, chooseCpuMove, chooseCpuSealMove } from '../utils/cpuAi'
 import { useI18n } from '../i18n'
 import { useNavigation } from '../composables/useNavigation'
@@ -27,6 +27,9 @@ import SealMoveModal from '../components/SealMoveModal.vue'
 import EnergyDiceConfigModal from '../components/EnergyDiceConfigModal.vue'
 import SelectDiceModal from '../components/SelectDiceModal.vue'
 import VirtualRollModal from '../components/VirtualRollModal.vue'
+import SwitchRuleModal from '../components/SwitchRuleModal.vue'
+import SwitchCharRollModal from '../components/SwitchCharRollModal.vue'
+import SelfEffectTargetModal from '../components/SelfEffectTargetModal.vue'
 
 const SELECTABLE_FIGHTERS = FIGHTERS.filter((f) => f.series !== 'evolution')
 
@@ -53,9 +56,20 @@ const phase = ref('secret') // 'secret' | 'battle' | 'finished'
 const firstPlayer = ref('A') // 'A' | 'B'
 const secretSide = ref('A')
 const secretRevealed = ref(true)
-const allowSwitch = ref(false)
+const allowSwitch = ref(false) // Req 3: 預設不可替換
+const switchRule = ref('charDie') // 'charDie' | 'reduceEnergy'
+const switchRuleModalOpen = ref(false)
+const switchRollPrompt = ref(null) // { unit }
+const switchRuleLabel = computed(() =>
+  switchRule.value === 'reduceEnergy' ? '替換減能量骰(2顆)' : '替換擲角色骰'
+)
 // Req 15: 虛擬骰雙打模式「借用隊友骰子」選項（預設關閉；實體骰不顯示）
 const borrowTeammateDice = ref(false)
+// Req 4: 實體骰與虛擬骰雙打皆可勾選「可攻擊隊友」
+const friendlyFire = ref(false)
+const selfEffectPrompt = ref(null) // { moveName, effectSummary, selfUnit, mateUnit, applyFn }
+const koReplacePrompt = ref(null) // { unit } （可攻擊隊友規則 5：HP 歸 0 可從後備任選上場保留號碼）
+const subPickerContext = ref(null) // { mode: 'voluntary' | 'ko', unit }
 
 function makeCharSlot(fighter, autoCollapse = false) {
   const baseMoves = [0, 1, 2, 3].filter((i) => i < fighter.moves.length)
@@ -83,7 +97,8 @@ function makeCharSlot(fighter, autoCollapse = false) {
     energyDelta: 0,
     fixedOrient: '',
     blockCharDie: false,
-    effects: [], // { kind, vsNum }
+    switchReducedEnergy: false,
+    effects: [], // { kind, vsNum, amount? }
   }
 }
 
@@ -180,6 +195,7 @@ function snapshotUnits(arr) {
           energyDelta: u.energyDelta || 0,
           fixedOrient: u.fixedOrient || '',
           blockCharDie: Boolean(u.blockCharDie),
+          switchReducedEnergy: Boolean(u.switchReducedEnergy),
           effects: (u.effects || []).map((e) => ({ ...e })),
         }
       : null
@@ -202,6 +218,7 @@ function applyUnitsSnapshot(arr, snap) {
     arr[i].energyDelta = st.energyDelta || 0
     arr[i].fixedOrient = st.fixedOrient || ''
     arr[i].blockCharDie = Boolean(st.blockCharDie)
+    arr[i].switchReducedEnergy = Boolean(st.switchReducedEnergy)
     arr[i].effects = st.effects.map((e) => ({ ...e }))
   })
 }
@@ -229,6 +246,10 @@ function undoLastAction() {
   diceCfgModal.value = null
   selectDicePrompt.value = null
   virtualRollPrompt.value = null
+  switchRollPrompt.value = null
+  selfEffectPrompt.value = null
+  koReplacePrompt.value = null
+  subPickerContext.value = null
   phase.value = prev.phase
   currentActionNum.value = prev.currentActionNum
   roundNo.value = prev.roundNo
@@ -325,8 +346,11 @@ function onDiceConfigConfirm(payload) {
   if (cfg.context === 'bonus' && cfg.unit) {
     if (cfg.targetPool === 'permanent') {
       cfg.unit.energyDice = [...(cfg.unit.energyDice || []), ...cloneDiceList(payload.dice)]
+    } else if (cfg.targetPool === 'pendingBonus') {
+      const owner = cfg.ownerUnit || cfg.unit
+      owner._pendingBonusDice = [...(owner._pendingBonusDice || []), ...cloneDiceList(payload.dice)]
     } else {
-      cfg.unit.bonusDice = cloneDiceList(payload.dice)
+      cfg.unit.bonusDice = [...(cfg.unit.bonusDice || []), ...cloneDiceList(payload.dice)]
     }
     showToast(`已配置新增能量骰 ${payload.dice.length} 顆！`)
     if (typeof cfg.after === 'function') cfg.after()
@@ -417,6 +441,108 @@ function confirmSecretSide() {
   startBattle()
 }
 
+function setSwitchRule(val) {
+  if (val) {
+    playClick()
+    switchRuleModalOpen.value = true
+    return
+  }
+  allowSwitch.value = false
+  playClick()
+}
+
+function onSelectSwitchRule(rule) {
+  switchRuleModalOpen.value = false
+  switchRule.value = rule
+  allowSwitch.value = true
+  playClick()
+  showToast(`已設定為「可替換 · ${rule === 'reduceEnergy' ? '替換上來減少能量骰（2顆）' : '替換上來後擲角色骰'}」`)
+}
+
+function openVoluntarySwitch(unit) {
+  if (phase.value !== 'battle' || unit.actionNum !== currentActionNum.value) return
+  if (sealPrompt.value || selfEffectPrompt.value || koReplacePrompt.value || virtualRollPrompt.value || selectDicePrompt.value) return
+  playClick()
+  subPickerContext.value = { mode: 'voluntary', unit }
+}
+
+function openKoReservePicker(unit) {
+  playClick()
+  subPickerContext.value = { mode: 'ko', unit }
+}
+
+function onSkipKoReplace() {
+  const info = koReplacePrompt.value
+  koReplacePrompt.value = null
+  if (!info) return
+  const aAlive = slotsA.value.some((u) => u && !u.ko)
+  const bAlive = slotsB.value.some((u) => u && !u.ko)
+  if (!aAlive || !bAlive) {
+    phase.value = 'finished'
+    winnerText.value = !aAlive ? `${labelB.value} 獲勝！` : `${labelA.value} 獲勝！`
+    logs.value.unshift(`雙打結束：${winnerText.value}`)
+    return
+  }
+  advanceTurn()
+}
+
+function onSelectSubFighter(fighter) {
+  const ctx = subPickerContext.value
+  subPickerContext.value = null
+  if (!ctx || !ctx.unit) return
+  const oldUnit = ctx.unit
+  const team = oldUnit.owner === 'A' ? slotsA.value : slotsB.value
+  const idx = team.findIndex((u) => u && u.uid === oldUnit.uid)
+  if (idx === -1) return
+
+  pushHistory()
+  const replacement = makeCharSlot(fighter, true)
+  replacement.owner = oldUnit.owner
+  replacement.actionNum = oldUnit.actionNum
+  replacement.turnsTaken = 1 // 後備上場非首回合，預設 3 骰（若 reduceEnergy 則本回限 2 骰）
+  replacement.ko = false
+  replacement.hp = STANDARD_HP
+  replacement.maxHp = STANDARD_HP
+  team[idx] = replacement
+
+  if (ctx.mode === 'ko') {
+    koReplacePrompt.value = null
+    logs.value.unshift(
+      `後備替換！${oldUnit.owner === 'A' ? labelA.value : labelB.value} 派出 ${pickText(fighter.name)} 接替 ${oldUnit.actionNum}號 位置（保留行動順序）！`
+    )
+    showToast(`${pickText(fighter.name)} 已接替 ${oldUnit.actionNum}號 上場！`)
+    if (phase.value === 'battle') advanceTurn()
+    return
+  }
+
+  // voluntary switch
+  if (switchRule.value === 'reduceEnergy') {
+    replacement.switchReducedEnergy = true
+    logs.value.unshift(
+      `${oldUnit.owner === 'A' ? labelA.value : labelB.value} ${oldUnit.actionNum}號 替換為 ${pickText(fighter.name)}，可直接攻擊（本回合限 2 顆能量骰）！`
+    )
+    showToast('替換上場！可直接攻擊（本回合限用 2 顆能量骰）')
+    return
+  }
+
+  switchRollPrompt.value = { unit: replacement }
+}
+
+function onSwitchRollComplete(orient) {
+  const p = switchRollPrompt.value
+  switchRollPrompt.value = null
+  if (!p || !p.unit) return
+  const u = p.unit
+  if (orient?.key === 'stand') {
+    logs.value.unshift(`R${roundNo.value}｜${u.actionNum}號 ${pickText(unitDisplay(u).name)} 替換擲出「站立」→ 繼續本回合！`)
+    showToast('擲出「站立」！可繼續攻擊')
+  } else {
+    logs.value.unshift(`R${roundNo.value}｜${u.actionNum}號 ${pickText(unitDisplay(u).name)} 替換擲出「${orient?.label || '非站立'}」→ 結束回合！`)
+    showToast('未擲出站立，回合結束')
+    advanceTurn()
+  }
+}
+
 function initUnitForBattle(s, owner, num) {
   s.owner = owner
   s.actionNum = num
@@ -432,6 +558,7 @@ function initUnitForBattle(s, owner, num) {
   s.energyDelta = 0
   s.fixedOrient = ''
   s.blockCharDie = false
+  s.switchReducedEnergy = false
   if (!s.energyDice?.length) {
     s.energyDice = createOptimalDiceSet(s.fighter, unitMovesByStage(s, 0), 3)
   } else {
@@ -452,18 +579,23 @@ function startBattle() {
   diceCfgModal.value = null
   selectDicePrompt.value = null
   virtualRollPrompt.value = null
+  switchRollPrompt.value = null
+  selfEffectPrompt.value = null
+  koReplacePrompt.value = null
+  subPickerContext.value = null
   history.value = []
   winnerText.value = ''
   logs.value = [
-    `雙打開打！${firstPlayer.value === 'A' ? labelA.value : labelB.value} 先攻（1・3號）。首回合 1・2・3號 為 2 顆能量骰，只有 4號 滿骰 3 顆！${isVirtual.value && borrowTeammateDice.value ? '（已開啟借用隊友骰子）' : ''}`,
+    `雙打開打！${firstPlayer.value === 'A' ? labelA.value : labelB.value} 先攻（1・3號）。首回合 1・2・3號 為 2 顆能量骰，只有 4號 滿骰 3 顆！${isVirtual.value && borrowTeammateDice.value ? '（已開啟借用隊友骰子）' : ''}${friendlyFire.value ? '（已開啟可攻擊隊友）' : ''}`,
   ]
   phase.value = 'battle'
   maybeScheduleCpuTurn()
 }
 
-// 雙打特殊能量骰規則：1・2・3 號各自首回合減 1（2 顆），只有 4 號首回合滿骰（3 顆）；每進化一階段 +1 顆 + 招式加減骰
+// 雙打特殊能量骰規則：1・2・3 號各自首回合減 1（2 顆），只有 4 號首回合滿骰（3 顆）；每進化一階段 +1 顆 + 招式加減骰；替換減骰則本回合限 2 顆
 function diceCountFor(unit) {
   if (!unit) return 0
+  if (unit.switchReducedEnergy) return 2
   const base = unit.turnsTaken === 0 && unit.actionNum !== 4 ? 2 : 3
   return Math.max(0, base + (unit.evoStage || 0) + (unit.energyDelta || 0))
 }
@@ -481,20 +613,28 @@ function getActiveMoves(unit) {
 
 function canBeTargeted(unit) {
   if (isCpu.value && activeUnit.value?.owner === 'B') return false
-  return Boolean(phase.value === 'battle' && activeUnit.value && unit && unit.owner !== activeUnit.value.owner && !unit.ko)
+  if (phase.value !== 'battle' || !activeUnit.value || !unit || unit.ko) return false
+  if (unit.uid === activeUnit.value.uid) return false
+  // Req 4.1: 開啟「可攻擊隊友」時，可指定包含隊友在內的任何存活角色
+  if (friendlyFire.value) return true
+  return unit.owner !== activeUnit.value.owner
 }
 
 function selectTarget(unit) {
   if (!canBeTargeted(unit)) return
   declaredTargetNum.value = unit.actionNum
   playClick()
-  showToast(`已鎖定目標：${unit.actionNum}號 ${pickText(unitDisplay(unit).name)}`)
+  const isMate = unit.owner === activeUnit.value?.owner
+  showToast(`已鎖定目標：${unit.actionNum}號 ${pickText(unitDisplay(unit).name)}${isMate ? '（隊友）' : ''}`)
 }
 
 function openMoveCard(unit, move) {
   if (
     phase.value !== 'battle' ||
     sealPrompt.value ||
+    selfEffectPrompt.value ||
+    koReplacePrompt.value ||
+    switchRollPrompt.value ||
     diceCfgModal.value ||
     selectDicePrompt.value ||
     virtualRollPrompt.value ||
@@ -510,30 +650,31 @@ function openMoveCard(unit, move) {
     return
   }
   if (!move.isEvolutionCard && !declaredTargetNum.value) {
-    showToast('請先點選敵方寶可夢欄位「宣言攻擊目標」！')
+    showToast(friendlyFire.value ? '請先點選場上任一角色（含隊友）宣言目標！' : '請先點選敵方寶可夢欄位「宣言攻擊目標」！')
     return
   }
   playClick()
   zoomedMove.value = { unit, move }
 }
 
-// Req 10, 11, 12, 15: 虛擬骰雙打確定出招
+// Req 1, 10, 11, 12, 15: 虛擬骰雙打確定出招
 function handleVirtualMoveConfirm() {
   const info = zoomedMove.value
   zoomedMove.value = null
   if (!info) return
   const { unit, move } = info
   const ownPool = [...(unit.energyDice || []), ...(unit.bonusDice || [])]
-  const needCount = Math.min(ownPool.length, diceCountFor(unit))
+  const cap = diceCountFor(unit)
 
-  // Req 15: 若勾選「借用隊友骰子」，每次確定發動招式後都先跳出選擇能量骰視窗（含兩隻寶可夢骰池）
+  // Req 1 + Req 15: 若勾選「借用隊友骰子」，每次確定發動招式後都先跳出選擇能量骰視窗（含兩隻寶可夢骰池），
+  // 並且嚴格限制最多只能勾選 cap 顆（例如 1・2・3 號首回合嚴格上限 2 顆！）
   if (isVirtual.value && borrowTeammateDice.value) {
     const mate = teammateOf(unit)
     const groups = [
       {
         key: unit.uid,
         label: `${unit.actionNum}號 ${pickText(unitDisplay(unit).name)}（自己）`,
-        badge: `預設可用 ${diceCountFor(unit)} 顆`,
+        badge: `上限 ${cap} 顆`,
         dice: ownPool,
       },
     ]
@@ -545,18 +686,20 @@ function handleVirtualMoveConfirm() {
         dice: [...(mate.energyDice || []), ...(mate.bonusDice || [])],
       })
     }
+    const maxAllowed = Math.min(cap, ownPool.length + (mate ? (mate.energyDice || []).length + (mate.bonusDice || []).length : 0))
     selectDicePrompt.value = {
       unit,
       move,
-      requiredCount: 0,
-      allowAnyCount: true,
+      requiredCount: maxAllowed,
+      allowAnyCount: false,
       groups,
-      title: '選擇能量骰（借用隊友骰子）',
-      subtitle: '請依目前戰況勾選本回合可用的能量骰（可混選兩隻寶可夢），再點「丟骰子」。',
+      title: `選擇能量骰（需選 ${maxAllowed} 顆 · 可借用隊友）`,
+      subtitle: `本回合可用能量骰上限為 ${cap} 顆（首回合 1・2・3號 限 2 顆），可混選自己與隊友能量骰，再點「丟骰子」。`,
     }
     return
   }
 
+  const needCount = Math.min(ownPool.length, cap)
   // Req 12: 未勾借用但受減骰影響時，先讓玩家選要丟哪幾顆
   if (!move.isEvolutionCard && needCount > 0 && needCount < ownPool.length) {
     selectDicePrompt.value = {
@@ -600,6 +743,224 @@ function launchVirtualRoll(unit, move, diceToRoll, cpuFlag = false) {
   }
 }
 
+function applyShieldReduction(target, attackerNum, rawDmg) {
+  const shields = (target.effects || []).filter(
+    (e) => e.kind === 'shield' && (e.vsNum === null || e.vsNum === undefined || e.vsNum === attackerNum)
+  )
+  if (!shields.length) return { dmg: rawDmg, reduced: 0 }
+  const totalRed = shields.reduce((s, e) => s + Number(e.amount || 15), 0)
+  return { dmg: Math.max(0, rawDmg - totalRed), reduced: Math.min(rawDmg, totalRed) }
+}
+
+function finalizeSelfAndPostTurn({
+  unit,
+  target,
+  move,
+  orient,
+  res,
+  sp,
+  selfTarget,
+  isCpuRoll,
+  isVirtualRoll,
+  extras,
+  dmg,
+  koOpened,
+}) {
+  const isMateTransfer = selfTarget.uid !== unit.uid
+  const whoTxt = isMateTransfer ? `〔轉移給 ${selfTarget.actionNum}號隊友〕` : ''
+
+  if (res.heal > 0) {
+    selfTarget.hp = Math.min(selfTarget.maxHp, selfTarget.hp + res.heal)
+    extras.push(`${isMateTransfer ? '隊友' : ''}回復 ${res.heal} HP`)
+  }
+  if (res.selfDamage > 0) {
+    selfTarget.hp = Math.max(0, selfTarget.hp - res.selfDamage)
+    extras.push(`${isMateTransfer ? '隊友' : '自己'}受到 ${res.selfDamage} 傷害`)
+  }
+
+  for (const kind of res.effectsToAdd || []) {
+    if (kind === 'invincible') {
+      selfTarget.effects = selfTarget.effects.filter((e) => !(e.kind === 'invincible' && (e.vsNum === null || e.vsNum === target.actionNum)))
+      selfTarget.effects.push({ kind: 'invincible', vsNum: friendlyFire.value ? null : target.actionNum })
+      extras.push(`${isMateTransfer ? '隊友' : ''}無敵`)
+    } else if (kind === 'shield') {
+      const amt = res.shieldReduction || 20
+      selfTarget.effects = selfTarget.effects.filter((e) => !(e.kind === 'shield' && (e.vsNum === null || e.vsNum === target.actionNum)))
+      selfTarget.effects.push({ kind: 'shield', vsNum: friendlyFire.value ? null : target.actionNum, amount: amt })
+      extras.push(`${isMateTransfer ? '隊友' : ''}受到的傷害 -${amt}`)
+    } else {
+      target.effects.push({ kind, vsNum: unit.actionNum })
+    }
+  }
+
+  // Req 4.3 / 4.4: 若轉移給隊友，立即寫入隊友身上（在隊友自己回合結束前皆有效）；
+  // 若給自己，寫入 _pendingNextTurn 以便在自己本回合結束清理舊狀態後保留到下一回合！
+  if (sp.fixSelfNextOrient) {
+    if (isMateTransfer) selfTarget.fixedOrient = orient.key
+    else unit._pendingFixedOrient = orient.key
+    extras.push(`${isMateTransfer ? '隊友' : '下次'}固定【${orient.label}】`)
+  }
+  if (sp.energySelfDelta > 0) {
+    if (isMateTransfer) {
+      selfTarget.energyDelta = (selfTarget.energyDelta || 0) + sp.energySelfDelta
+    } else {
+      unit._pendingEnergyDelta = (unit._pendingEnergyDelta || 0) + sp.energySelfDelta
+    }
+    extras.push(`${isMateTransfer ? '隊友' : '下回合'}能量骰 +${sp.energySelfDelta}`)
+  } else if (sp.energySelfDelta < 0) {
+    if (isMateTransfer) {
+      selfTarget.energyDelta = (selfTarget.energyDelta || 0) + sp.energySelfDelta
+    } else {
+      unit._pendingEnergyDelta = (unit._pendingEnergyDelta || 0) + sp.energySelfDelta
+    }
+    extras.push(`${isMateTransfer ? '隊友' : '下回合'}能量骰 ${sp.energySelfDelta}`)
+  }
+
+  if (sp.energyOppDelta) target.energyDelta = (target.energyDelta || 0) + sp.energyOppDelta
+  if (sp.forceOppOrient) target.fixedOrient = sp.forceOppOrient
+  if (sp.blockOppCharDie) target.blockCharDie = true
+  if (sp.energyOppDelta < 0) extras.push(`對手能量骰 ${sp.energyOppDelta}`)
+  if (sp.forceOppOrient) extras.push(`目標角色骰固定`)
+  if (sp.blockOppCharDie) extras.push('目標不能擲角色骰')
+
+  logs.value.unshift(
+    `R${roundNo.value}｜${unit.actionNum}號→${target.actionNum}號「${move.name}」【${orient.label}】造成 ${dmg} 傷${whoTxt}${extras.length ? `（${extras.join('、')}）` : ''}`
+  )
+
+  const mateKoOpened = isMateTransfer && res.selfDamage > 0 ? checkKo(selfTarget) : false
+
+  const afterAll = () => {
+    if (koOpened || mateKoOpened) return
+    if (phase.value === 'battle' && res.sealMove && !target.ko && target.hp > 0) {
+      if (isCpuRoll) {
+        const cpuSeal = chooseCpuSealMove(getActiveMoves(target), target.lastUsedMove)
+        if (cpuSeal) {
+          target.sealedMove = getMoveCooldownKey(cpuSeal)
+          logs.value.unshift(`R${roundNo.value}｜CPU ${unit.actionNum}號 封鎖了 ${target.actionNum}號 的「${cpuSeal.name}」！`)
+          showToast(`CPU 封鎖了「${cpuSeal.name}」！`)
+        }
+        advanceTurn()
+        return
+      }
+      sealPrompt.value = {
+        attackerNum: unit.actionNum,
+        targetNum: target.actionNum,
+        attackerOwner: unit.owner,
+      }
+      showToast('封鎖效果發動！請選擇要封鎖的對手招式')
+      return
+    }
+    if (phase.value === 'battle') advanceTurn()
+  }
+
+  if (isVirtualRoll && sp.energySelfDelta > 0 && phase.value === 'battle' && !selfTarget.ko && selfTarget.hp > 0) {
+    const tgtDisp = unitDisplay(selfTarget)
+    if (isCpuRoll) {
+      const dice = createOptimalDiceSet(tgtDisp, getActiveMoves(selfTarget), sp.energySelfDelta)
+      if (isMateTransfer) selfTarget.bonusDice = [...(selfTarget.bonusDice || []), ...dice]
+      else unit._pendingBonusDice = [...(unit._pendingBonusDice || []), ...dice]
+      afterAll()
+      return
+    }
+    diceCfgModal.value = {
+      context: 'bonus',
+      targetPool: isMateTransfer ? 'bonus' : 'pendingBonus',
+      unit: selfTarget,
+      ownerUnit: unit,
+      fighter: tgtDisp,
+      selectedMoves: getActiveMoves(selfTarget),
+      count: sp.energySelfDelta,
+      mode: 'optimal',
+      dice: createOptimalDiceSet(tgtDisp, getActiveMoves(selfTarget), sp.energySelfDelta),
+      title: `${selfTarget.actionNum}號 獲得額外能量骰 +${sp.energySelfDelta}`,
+      subtitle: '請配置額外獲得的能量骰（最佳／自定義）。',
+      allowClose: false,
+      confirmLabel: '✓ 確認額外能量骰',
+      after: afterAll,
+    }
+    return
+  }
+
+  afterAll()
+}
+
+function resolveDoublesAttack({ unit, target, move, orient, bonusMultiDmg = 0, energyBonusDamage = 0, isCpuRoll = false, isVirtualRoll = false, multiHits = 1 }) {
+  const atkDisplay = unitDisplay(unit)
+  const tgtDisplay = unitDisplay(target)
+  const res = resolveMoveOutcome(move, orient.key, move.type || atkDisplay.type, tgtDisplay.weakness)
+  const sp = parseMoveSpecials(move, orient.key)
+  const blocked = target.effects.some((e) => e.kind === 'invincible' && (e.vsNum === null || e.vsNum === unit.actionNum))
+
+  let rawDmg = res.damage + bonusMultiDmg + energyBonusDamage
+  let dmg = blocked ? 0 : rawDmg
+  let shieldReduced = 0
+  if (!blocked && dmg > 0) {
+    const sr = applyShieldReduction(target, unit.actionNum, dmg)
+    dmg = sr.dmg
+    shieldReduced = sr.reduced
+  }
+
+  target.hp = Math.max(0, target.hp - dmg)
+
+  const extras = []
+  if (blocked) extras.push('無敵免疫！')
+  if (shieldReduced > 0) extras.push(`減傷 -${shieldReduced}`)
+  if (res.bonusLabel) extras.push(res.bonusLabel)
+  if (multiHits > 1) extras.push(`連擲成功 ${multiHits} 次`)
+  if (energyBonusDamage > 0) extras.push(`能量加傷 +${energyBonusDamage}`)
+
+  // 清除消耗掉的目標防護盾（對該次攻擊生效後消耗）
+  target.effects = target.effects.filter((e) => {
+    if (e.kind === 'invincible' && (e.vsNum === null || e.vsNum === unit.actionNum)) return false
+    if (e.kind === 'shield' && (e.vsNum === null || e.vsNum === unit.actionNum)) return false
+    return e.vsNum !== unit.actionNum
+  })
+
+  const koOpened = checkKo(target)
+
+  // Req 4.2: 若開啟「可攻擊隊友」且有「自己」類效果且隊友存活，跳出視窗讓玩家選擇是否轉移給隊友
+  const selfDescParts = []
+  if (res.shieldReduction > 0) selfDescParts.push(`受到的傷害 -${res.shieldReduction}`)
+  else if (res.effectsToAdd.includes('shield')) selfDescParts.push('減傷防護')
+  if (res.effectsToAdd.includes('invincible')) selfDescParts.push('無敵（免受傷害）')
+  if (res.heal > 0) selfDescParts.push(`回復 ${res.heal} HP`)
+  if (res.selfDamage > 0) selfDescParts.push(`承受 ${res.selfDamage} 傷害`)
+  if (sp.energySelfDelta > 0) selfDescParts.push(`能量骰 +${sp.energySelfDelta}`)
+  if (sp.energySelfDelta < 0) selfDescParts.push(`能量骰 ${sp.energySelfDelta}`)
+  if (sp.fixSelfNextOrient) selfDescParts.push(`下回合角色骰固定【${orient.label}】`)
+
+  const mate = teammateOf(unit)
+  if (friendlyFire.value && !isCpuRoll && selfDescParts.length > 0 && mate && !mate.ko && phase.value === 'battle') {
+    selfEffectPrompt.value = {
+      moveName: move.name,
+      effectSummary: selfDescParts.join('、'),
+      selfUnit: unit,
+      mateUnit: mate,
+      applyFn: (choice) => {
+        const chosenSelf = choice === 'mate' ? mate : unit
+        finalizeSelfAndPostTurn({
+          unit, target, move, orient, res, sp, selfTarget: chosenSelf,
+          isCpuRoll, isVirtualRoll, extras, dmg, koOpened,
+        })
+      },
+    }
+    return
+  }
+
+  finalizeSelfAndPostTurn({
+    unit, target, move, orient, res, sp, selfTarget: unit,
+    isCpuRoll, isVirtualRoll, extras, dmg, koOpened,
+  })
+}
+
+function onChooseSelfEffectTarget(choice) {
+  const p = selfEffectPrompt.value
+  selfEffectPrompt.value = null
+  if (!p) return
+  playClick()
+  if (typeof p.applyFn === 'function') p.applyFn(choice)
+}
+
 function onVirtualRollComplete(result) {
   const p = virtualRollPrompt.value
   virtualRollPrompt.value = null
@@ -608,12 +969,6 @@ function onVirtualRollComplete(result) {
   if (!unit) return
 
   pushHistory()
-
-  // 消耗臨時狀態
-  unit.bonusDice = []
-  unit.energyDelta = 0
-  unit.fixedOrient = ''
-  unit.blockCharDie = false
 
   if (!move.isEvolutionCard && !result.energySuccess) {
     unit.lastUsedMove = ''
@@ -639,6 +994,7 @@ function onVirtualRollComplete(result) {
         const afterEvo = () => {
           if (extraTurn) {
             unit.turnsTaken += 1
+            unit.switchReducedEnergy = false
             logs.value.unshift(`R${roundNo.value}｜${unit.actionNum}號 進化成功成為「${nextName}」並擲出【${result.orient.label}】→ 再進行一回合！`)
             showToast(`進化成功！${nextName}（擲出站立，再行動一回合！）`)
             maybeScheduleCpuTurn()
@@ -675,6 +1031,7 @@ function onVirtualRollComplete(result) {
     unit.sealedMove = ''
     if (isEvoFailureExtraTurn(move, result.orient.key)) {
       unit.turnsTaken += 1
+      unit.switchReducedEnergy = false
       logs.value.unshift(`R${roundNo.value}｜${unit.actionNum}號「進化！」未成功，但擲出【${result.orient.label}】→ 再進行一回合！`)
       showToast('進化失敗，但擲出站立！可再行動一回合')
       maybeScheduleCpuTurn()
@@ -691,111 +1048,26 @@ function onVirtualRollComplete(result) {
     return
   }
 
-  const atkDisplay = unitDisplay(unit)
-  const tgtDisplay = unitDisplay(target)
-  const res = resolveMoveOutcome(move, result.orient.key, move.type || atkDisplay.type, tgtDisplay.weakness)
   const sp = result.specials || {}
-  const blocked = target.effects.some((e) => e.kind === 'invincible' && e.vsNum === unit.actionNum)
-  const shielded = target.effects.some((e) => e.kind === 'shield' && e.vsNum === unit.actionNum)
-
-  let dmg = res.damage
-  if (sp.multiRoll && result.multiHits > 1) {
-    dmg += (result.multiHits - 1) * sp.multiRoll.bonusPerHit
-  }
-  if (result.energyBonusDamage > 0) dmg += result.energyBonusDamage
-  if (blocked) dmg = 0
-  else if (shielded) dmg = Math.max(0, dmg - 15)
-
-  target.hp = Math.max(0, target.hp - dmg)
-  if (res.heal > 0) unit.hp = Math.min(unit.maxHp, unit.hp + res.heal)
-  if (res.selfDamage > 0) unit.hp = Math.max(0, unit.hp - res.selfDamage)
-
-  res.effectsToAdd.forEach((kind) => {
-    if (kind === 'invincible' || kind === 'shield') {
-      unit.effects = unit.effects.filter((e) => !(e.kind === kind && e.vsNum === target.actionNum))
-      unit.effects.push({ kind, vsNum: target.actionNum })
-    } else {
-      target.effects.push({ kind, vsNum: unit.actionNum })
-    }
+  const bonusMultiDmg = sp.multiRoll && result.multiHits > 1 ? (result.multiHits - 1) * sp.multiRoll.bonusPerHit : 0
+  resolveDoublesAttack({
+    unit,
+    target,
+    move,
+    orient: result.orient,
+    bonusMultiDmg,
+    energyBonusDamage: result.energyBonusDamage || 0,
+    isCpuRoll: p.isCpu,
+    isVirtualRoll: true,
+    multiHits: result.multiHits || 1,
   })
-
-  if (sp.energySelfDelta) unit.energyDelta = (unit.energyDelta || 0) + sp.energySelfDelta
-  if (sp.energyOppDelta) target.energyDelta = (target.energyDelta || 0) + sp.energyOppDelta
-  if (sp.fixSelfNextOrient) unit.fixedOrient = result.orient.key
-  if (sp.forceOppOrient) target.fixedOrient = sp.forceOppOrient
-  if (sp.blockOppCharDie) target.blockCharDie = true
-
-  const extras = []
-  if (blocked) extras.push('無敵免疫！')
-  if (res.bonusLabel) extras.push(res.bonusLabel)
-  if (result.multiHits > 1) extras.push(`連擲成功 ${result.multiHits} 次`)
-  if (result.energyBonusDamage > 0) extras.push(`能量加傷 +${result.energyBonusDamage}`)
-  if (sp.energySelfDelta > 0) extras.push(`下回合能量骰 +${sp.energySelfDelta}`)
-  if (sp.energyOppDelta < 0) extras.push(`對手下回合能量骰 ${sp.energyOppDelta}`)
-  if (sp.fixSelfNextOrient) extras.push(`下次固定【${result.orient.label}】`)
-  if (sp.blockOppCharDie) extras.push('對手不能擲角色骰')
-
-  logs.value.unshift(
-    `R${roundNo.value}｜${unit.actionNum}號→${target.actionNum}號「${move.name}」【${result.orient.label}】造成 ${dmg} 傷${extras.length ? `（${extras.join('、')}）` : ''}`
-  )
-
-  checkKo(target)
-  target.effects = target.effects.filter((e) => e.vsNum !== unit.actionNum)
-
-  const afterAll = () => {
-    if (phase.value === 'battle' && res.sealMove && !target.ko && target.hp > 0) {
-      if (p.isCpu) {
-        const cpuSeal = chooseCpuSealMove(getActiveMoves(target), target.lastUsedMove)
-        if (cpuSeal) {
-          target.sealedMove = getMoveCooldownKey(cpuSeal)
-          logs.value.unshift(`R${roundNo.value}｜CPU ${unit.actionNum}號 封鎖了 ${target.actionNum}號 的「${cpuSeal.name}」！`)
-          showToast(`CPU 封鎖了「${cpuSeal.name}」！`)
-        }
-        advanceTurn()
-        return
-      }
-      sealPrompt.value = {
-        attackerNum: unit.actionNum,
-        targetNum: target.actionNum,
-        attackerOwner: unit.owner,
-      }
-      showToast('封鎖效果發動！請選擇要封鎖的對手招式')
-      return
-    }
-    if (phase.value === 'battle') advanceTurn()
-  }
-
-  if (sp.energySelfDelta > 0 && phase.value === 'battle' && !unit.ko && unit.hp > 0) {
-    if (p.isCpu) {
-      unit.bonusDice = createOptimalDiceSet(atkDisplay, getActiveMoves(unit), sp.energySelfDelta)
-      afterAll()
-      return
-    }
-    diceCfgModal.value = {
-      context: 'bonus',
-      targetPool: 'bonus',
-      unit,
-      fighter: atkDisplay,
-      selectedMoves: getActiveMoves(unit),
-      count: sp.energySelfDelta,
-      mode: 'optimal',
-      dice: createOptimalDiceSet(atkDisplay, getActiveMoves(unit), sp.energySelfDelta),
-      title: `${unit.actionNum}號 招式效果：能量骰 +${sp.energySelfDelta}`,
-      subtitle: '請配置下回合額外獲得的能量骰（最佳／自定義）。',
-      allowClose: false,
-      confirmLabel: '✓ 確認額外能量骰',
-      after: afterAll,
-    }
-    return
-  }
-
-  afterAll()
 }
 
 function maybeScheduleCpuTurn() {
   if (cpuTimer) clearTimeout(cpuTimer)
   const unit = activeUnit.value
   if (!isCpu.value || phase.value !== 'battle' || !unit || unit.owner !== 'B' || unit.ko) return
+  if (koReplacePrompt.value || selfEffectPrompt.value || sealPrompt.value) return
   cpuTimer = setTimeout(() => {
     const u = activeUnit.value
     if (!isCpu.value || phase.value !== 'battle' || !u || u.owner !== 'B' || u.ko) return
@@ -811,13 +1083,13 @@ function maybeScheduleCpuTurn() {
     if (!target) return
     declaredTargetNum.value = target.actionNum
 
+    const cap = diceCountFor(u)
     const ownPool = [...(u.energyDice || []), ...(u.bonusDice || [])]
     const mate = borrowTeammateDice.value ? teammateOf(u) : null
     const matePool = mate ? [...(mate.energyDice || []), ...(mate.bonusDice || [])] : []
-    const needCount = Math.max(1, Math.min(ownPool.length, diceCountFor(u)))
-    const cpuDice = borrowTeammateDice.value && matePool.length
-      ? [...ownPool, ...matePool].slice(0, Math.min(diceCountFor(u) + (mate.evoStage || 0), ownPool.length + matePool.length))
-      : ownPool.slice(0, needCount)
+    // Req 1: CPU 借用隊友骰子時也嚴格上限 cap 顆（首回合 1・2・3 號限 2 顆）
+    const combined = borrowTeammateDice.value && matePool.length ? [...ownPool, ...matePool] : ownPool
+    const cpuDice = combined.slice(0, Math.min(cap, combined.length))
 
     const chosen = chooseCpuMove({
       attackerDisplay: atkDisplay,
@@ -846,9 +1118,19 @@ watch([phase, currentActionNum], () => {
 })
 
 function advanceTurn() {
-  if (activeUnit.value) {
-    activeUnit.value.turnsTaken += 1
-    activeUnit.value.sealedMove = ''
+  const acting = activeUnit.value
+  if (acting) {
+    acting.turnsTaken += 1
+    acting.sealedMove = ''
+    acting.switchReducedEnergy = false
+    // Req 4.3 / 4.4: 角色骰與能量骰效益持續到該角色自己回合結束才清除，並轉入本回合剛給自己的下回合效果
+    acting.fixedOrient = acting._pendingFixedOrient || ''
+    acting.blockCharDie = false
+    acting.energyDelta = acting._pendingEnergyDelta || 0
+    acting.bonusDice = cloneDiceList(acting._pendingBonusDice || [])
+    delete acting._pendingFixedOrient
+    delete acting._pendingEnergyDelta
+    delete acting._pendingBonusDice
   }
   let nextNum = currentActionNum.value
   for (let s = 0; s < 4; s++) {
@@ -864,12 +1146,16 @@ function advanceTurn() {
 }
 
 function checkKo(unit) {
-  if (unit.hp > 0) return
+  if (unit.hp > 0) return false
   unit.hp = 0
   unit.ko = true
   unit.effects = []
   unit.lastUsedMove = ''
   unit.sealedMove = ''
+  unit.fixedOrient = ''
+  unit.blockCharDie = false
+  unit.energyDelta = 0
+  unit.bonusDice = []
 
   // 若目標被擊倒，任何綁定「針對該行動號碼」的下回合效果直接失效！
   allUnits.value.forEach((u) => {
@@ -880,6 +1166,13 @@ function checkKo(unit) {
     }
   })
 
+  // Req 4.5: 開啟「可攻擊隊友」時，角色昏厥可從後備任選一隻上場並保留原本號碼順序
+  if (friendlyFire.value && phase.value === 'battle') {
+    koReplacePrompt.value = { unit }
+    logs.value.unshift(`${unit.owner === 'A' ? labelA.value : labelB.value} 的 ${unit.actionNum}號 ${pickText(unitDisplay(unit).name)} 昏厥！請選擇後備角色上場接替。`)
+    return true
+  }
+
   const aAlive = slotsA.value.some((u) => u && !u.ko)
   const bAlive = slotsB.value.some((u) => u && !u.ko)
   if (!aAlive || !bAlive) {
@@ -887,6 +1180,7 @@ function checkKo(unit) {
     winnerText.value = !aAlive ? `${labelB.value} 獲勝！` : `${labelA.value} 獲勝！`
     logs.value.unshift(`雙打結束：${winnerText.value}`)
   }
+  return false
 }
 
 function handleMoveFail() {
@@ -917,6 +1211,7 @@ function handleEvolveSuccess(payload) {
   const orientLabel = payload?.orient?.label || '未指定'
   if (payload?.extraTurn) {
     unit.turnsTaken += 1
+    unit.switchReducedEnergy = false
     logs.value.unshift(
       `R${roundNo.value}｜${unit.actionNum}號 進化成功成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 +1），並擲出【${orientLabel}】→ 再進行一個回合！`
     )
@@ -943,6 +1238,7 @@ function handleOrientationSelect(orient) {
     if (unit) unit.sealedMove = ''
     if (isEvoFailureExtraTurn(move, orient.key)) {
       unit.turnsTaken += 1
+      unit.switchReducedEnergy = false
       logs.value.unshift(
         `R${roundNo.value}｜${unit.actionNum}號「進化！」未擲出進化符號，但擲出【${orient.label}】→ 再進行一個回合！`
       )
@@ -960,45 +1256,14 @@ function handleOrientationSelect(orient) {
   const target = allUnits.value.find((u) => u.actionNum === declaredTargetNum.value)
   if (!target) return
 
-  const atkDisplay = unitDisplay(unit)
-  const tgtDisplay = unitDisplay(target)
-  const res = resolveMoveOutcome(move, orient.key, move.type || atkDisplay.type, tgtDisplay.weakness)
-  const blocked = target.effects.some((e) => e.kind === 'invincible' && e.vsNum === unit.actionNum)
-  const shielded = target.effects.some((e) => e.kind === 'shield' && e.vsNum === unit.actionNum)
-
-  let dmg = blocked ? 0 : res.damage
-  if (!blocked && shielded) dmg = Math.max(0, dmg - 15)
-  target.hp = Math.max(0, target.hp - dmg)
-
-  if (res.heal > 0) unit.hp = Math.min(unit.maxHp, unit.hp + res.heal)
-  if (res.selfDamage > 0) unit.hp = Math.max(0, unit.hp - res.selfDamage)
-
-  // 「下個對手的回合」效果僅針對被攻擊的那個號碼生效
-  res.effectsToAdd.forEach((kind) => {
-    if (kind === 'invincible' || kind === 'shield') {
-      unit.effects = unit.effects.filter((e) => !(e.kind === kind && e.vsNum === target.actionNum))
-      unit.effects.push({ kind, vsNum: target.actionNum })
-    } else {
-      target.effects.push({ kind, vsNum: unit.actionNum })
-    }
+  resolveDoublesAttack({
+    unit,
+    target,
+    move,
+    orient,
+    isCpuRoll: false,
+    isVirtualRoll: false,
   })
-
-  logs.value.unshift(
-    `R${roundNo.value}｜${unit.actionNum}號→${target.actionNum}號「${move.name}」【${orient.label}】造成 ${dmg} 傷${blocked ? '〔無敵免疫！〕' : ''}${res.bonusLabel ? `（${res.bonusLabel}）` : ''}`
-  )
-
-  checkKo(target)
-  target.effects = target.effects.filter((e) => e.vsNum !== unit.actionNum)
-  if (phase.value === 'battle' && res.sealMove && !target.ko && target.hp > 0) {
-    sealPrompt.value = {
-      attackerNum: unit.actionNum,
-      targetNum: target.actionNum,
-      attackerOwner: unit.owner,
-    }
-    showToast('封鎖效果發動！請選擇要封鎖的對手招式')
-    return
-  }
-  if (phase.value === 'battle') advanceTurn()
 }
 
 const sealTargetUnit = computed(() =>
@@ -1044,6 +1309,10 @@ function resetSecret() {
   diceCfgModal.value = null
   selectDicePrompt.value = null
   virtualRollPrompt.value = null
+  switchRollPrompt.value = null
+  selfEffectPrompt.value = null
+  koReplacePrompt.value = null
+  subPickerContext.value = null
   declaredTargetNum.value = null
   phase.value = 'secret'
 }
@@ -1075,13 +1344,21 @@ function resetSecret() {
           <button type="button" class="mini-btn" @click="randomizeFirst">隨機</button>
           <span class="toolbar-lbl">替換：</span>
           <div class="segmented">
-            <button type="button" :class="{ active: !allowSwitch }" @click="allowSwitch = false">不可替換</button>
-            <button type="button" :class="{ active: allowSwitch }" @click="allowSwitch = true">可替換</button>
+            <button type="button" :class="{ active: !allowSwitch }" @click="setSwitchRule(false)">不可替換</button>
+            <button type="button" :class="{ active: allowSwitch }" @click="setSwitchRule(true)">可替換</button>
           </div>
+          <button v-if="allowSwitch" type="button" class="mini-btn" @click="switchRuleModalOpen = true">
+            {{ switchRuleLabel }} ▾
+          </button>
           <!-- Req 15: 僅在虛擬骰雙打模式顯示 -->
           <label v-if="isVirtual" class="borrow-pill">
             <input v-model="borrowTeammateDice" type="checkbox" />
             <span>借用隊友骰子</span>
+          </label>
+          <!-- Req 4: 實體骰與虛擬骰雙打皆顯示 -->
+          <label class="borrow-pill ff-pill">
+            <input v-model="friendlyFire" type="checkbox" />
+            <span>可攻擊隊友</span>
           </label>
         </div>
         <button type="button" class="btn btn-secondary" @click="randomFillCurrent">隨機選出 2 隻</button>
@@ -1188,7 +1465,9 @@ function resetSecret() {
         <section class="panel player-half side-b" :class="{ 'is-flipped': !isCpu }">
           <div class="half-head">
             <span class="p-name">{{ labelB }}</span>
-            <span v-if="activeUnit?.owner === 'A' && !declaredTargetNum" class="pill pill-target-hint">點選敵方欄位鎖定目標</span>
+            <span v-if="activeUnit?.owner === 'A' && !declaredTargetNum" class="pill pill-target-hint">
+              {{ friendlyFire ? '點選場上任一角色鎖定目標' : '點選敵方欄位鎖定目標' }}
+            </span>
             <span v-else-if="isCpu && activeUnit?.owner === 'B' && phase === 'battle'" class="pill pill-lime">CPU 思考中…</span>
           </div>
 
@@ -1209,7 +1488,7 @@ function resetSecret() {
                 <span class="num-badge mono">{{ u.actionNum }}號</span>
                 <span v-if="u.evoStage > 0" class="pill pill-evo">{{ getStageLabel(u.evoStage) }}</span>
                 <span class="pill" :class="diceCountFor(u) < 3 ? 'pill-warn' : diceCountFor(u) > 3 ? 'pill-lime' : 'pill-soft'">
-                  {{ diceCountFor(u) }}骰
+                  {{ diceCountFor(u) }}骰{{ u.switchReducedEnergy ? '(替換)' : '' }}
                 </span>
                 <span v-if="u.fixedOrient" class="pill pill-fixed">固定</span>
                 <span v-if="u.blockCharDie" class="pill pill-blocked">禁骰</span>
@@ -1231,7 +1510,9 @@ function resetSecret() {
               </div>
 
               <div v-if="u.effects.length" class="eff-row">
-                <span v-for="(e, ei) in u.effects" :key="ei" class="pill pill-info">{{ EFFECT_LABELS[e.kind] }}→{{ e.vsNum }}號</span>
+                <span v-for="(e, ei) in u.effects" :key="ei" class="pill pill-info">
+                  {{ e.kind === 'shield' && e.amount ? `減傷-${e.amount}` : EFFECT_LABELS[e.kind] }}{{ e.vsNum ? `→${e.vsNum}號` : '' }}
+                </span>
               </div>
 
               <template v-if="u.actionNum === currentActionNum && !u.ko && phase === 'battle'">
@@ -1263,6 +1544,14 @@ function resetSecret() {
                 >
                   所有招式無法使用，跳過回合
                 </button>
+                <button
+                  v-if="!isCpu && allowSwitch && !u.switchReducedEnergy && !sealPrompt"
+                  type="button"
+                  class="mini-btn switch-btn"
+                  @click.stop="openVoluntarySwitch(u)"
+                >
+                  替換上場（{{ switchRuleLabel }}）
+                </button>
               </template>
             </article>
           </div>
@@ -1285,6 +1574,10 @@ function resetSecret() {
               <input v-model="borrowTeammateDice" type="checkbox" />
               <span>借用隊友骰子</span>
             </label>
+            <label class="borrow-pill compact ff-pill">
+              <input v-model="friendlyFire" type="checkbox" />
+              <span>可攻擊隊友</span>
+            </label>
             <span v-if="phase === 'finished'" class="pill pill-lime">{{ winnerText }}</span>
             <button v-if="phase === 'finished'" type="button" class="mini-btn" @click="resetSecret">再戰一場</button>
             <button type="button" class="mini-btn" @click="logOpen = true">紀錄</button>
@@ -1303,7 +1596,9 @@ function resetSecret() {
         <section class="panel player-half side-a">
           <div class="half-head">
             <span class="p-name">{{ labelA }}</span>
-            <span v-if="activeUnit?.owner === 'B' && !declaredTargetNum" class="pill pill-target-hint">點選敵方欄位鎖定目標</span>
+            <span v-if="activeUnit?.owner === 'B' && !declaredTargetNum" class="pill pill-target-hint">
+              {{ friendlyFire ? '點選場上任一角色鎖定目標' : '點選敵方欄位鎖定目標' }}
+            </span>
           </div>
 
           <div class="dbl-pair">
@@ -1323,7 +1618,7 @@ function resetSecret() {
                 <span class="num-badge mono">{{ u.actionNum }}號</span>
                 <span v-if="u.evoStage > 0" class="pill pill-evo">{{ getStageLabel(u.evoStage) }}</span>
                 <span class="pill" :class="diceCountFor(u) < 3 ? 'pill-warn' : diceCountFor(u) > 3 ? 'pill-lime' : 'pill-soft'">
-                  {{ diceCountFor(u) }}骰
+                  {{ diceCountFor(u) }}骰{{ u.switchReducedEnergy ? '(替換)' : '' }}
                 </span>
                 <span v-if="u.fixedOrient" class="pill pill-fixed">固定</span>
                 <span v-if="u.blockCharDie" class="pill pill-blocked">禁骰</span>
@@ -1345,7 +1640,9 @@ function resetSecret() {
               </div>
 
               <div v-if="u.effects.length" class="eff-row">
-                <span v-for="(e, ei) in u.effects" :key="ei" class="pill pill-info">{{ EFFECT_LABELS[e.kind] }}→{{ e.vsNum }}號</span>
+                <span v-for="(e, ei) in u.effects" :key="ei" class="pill pill-info">
+                  {{ e.kind === 'shield' && e.amount ? `減傷-${e.amount}` : EFFECT_LABELS[e.kind] }}{{ e.vsNum ? `→${e.vsNum}號` : '' }}
+                </span>
               </div>
 
               <template v-if="u.actionNum === currentActionNum && !u.ko && phase === 'battle'">
@@ -1377,6 +1674,14 @@ function resetSecret() {
                 >
                   所有招式無法使用，跳過回合
                 </button>
+                <button
+                  v-if="allowSwitch && !u.switchReducedEnergy && !sealPrompt"
+                  type="button"
+                  class="mini-btn switch-btn"
+                  @click.stop="openVoluntarySwitch(u)"
+                >
+                  替換上場（{{ switchRuleLabel }}）
+                </button>
               </template>
             </article>
           </div>
@@ -1390,6 +1695,24 @@ function resetSecret() {
           <button type="button" class="btn btn-primary" @click="logOpen = false">{{ t('close') }}</button>
         </div>
       </div>
+
+      <!-- Req 4.5: 可攻擊隊友模式下角色昏厥可從後備任選上場（保留行動順序號碼） -->
+      <div v-if="koReplacePrompt" class="modal-backdrop">
+        <div class="modal-card log-modal ko-replace-modal">
+          <h3>{{ koReplacePrompt.unit.owner === 'A' ? labelA : labelB }} · {{ koReplacePrompt.unit.actionNum }}號 昏厥！</h3>
+          <p class="ko-desc">
+            已開啟「可攻擊隊友」規則：可從後備任選一隻寶可夢接替 <strong>{{ koReplacePrompt.unit.actionNum }}號</strong> 位置，輪到 <strong>{{ koReplacePrompt.unit.actionNum }}號</strong> 時仍可繼續攻擊！
+          </p>
+          <div class="ko-actions">
+            <button type="button" class="btn btn-lime" @click="openKoReservePicker(koReplacePrompt.unit)">
+              從後備選擇替換寶可夢
+            </button>
+            <button type="button" class="btn btn-secondary" @click="onSkipKoReplace">
+              不替換，繼續對戰／結算
+            </button>
+          </div>
+        </div>
+      </div>
     </template>
 
     <FighterPickerModal
@@ -1397,6 +1720,13 @@ function resetSecret() {
       :title="`暗選寶可夢（${secretSide === 'A' ? labelA : labelB} · ${actionNumbersFor(secretSide)[pickerTargetIdx ?? 0]}號）`"
       @close="pickerTargetIdx = null"
       @select="onSelectFighter"
+    />
+
+    <FighterPickerModal
+      :open="!!subPickerContext"
+      :title="subPickerContext?.mode === 'ko' ? `選擇後備接替 ${subPickerContext?.unit?.actionNum}號` : `選擇替換上場（${subPickerContext?.unit?.actionNum}號）`"
+      @close="subPickerContext = null"
+      @select="onSelectSubFighter"
     />
 
     <MovePickerModal
@@ -1478,6 +1808,34 @@ function resetSecret() {
       :rotated="!isCpu && virtualRollPrompt?.unit?.owner === 'B'"
       @cancel="virtualRollPrompt = null"
       @complete="onVirtualRollComplete"
+    />
+
+    <SwitchRuleModal
+      :open="switchRuleModalOpen"
+      :current-rule="switchRule"
+      @select="onSelectSwitchRule"
+      @cancel="switchRuleModalOpen = false"
+    />
+
+    <SwitchCharRollModal
+      :open="!!switchRollPrompt"
+      :fighter="switchRollPrompt ? unitDisplay(switchRollPrompt.unit) : null"
+      :actor-label="switchRollPrompt ? `${switchRollPrompt.unit.actionNum}號` : ''"
+      :rotated="!isCpu && switchRollPrompt?.unit?.owner === 'B'"
+      @complete="onSwitchRollComplete"
+      @cancel="switchRollPrompt = null"
+    />
+
+    <SelfEffectTargetModal
+      :open="!!selfEffectPrompt"
+      :move-name="selfEffectPrompt?.moveName || ''"
+      :effect-summary="selfEffectPrompt?.effectSummary || ''"
+      :self-fighter="selfEffectPrompt ? unitDisplay(selfEffectPrompt.selfUnit) : null"
+      :self-label="selfEffectPrompt ? `${selfEffectPrompt.selfUnit.actionNum}號 ${pickText(unitDisplay(selfEffectPrompt.selfUnit).name)}` : ''"
+      :mate-fighter="selfEffectPrompt ? unitDisplay(selfEffectPrompt.mateUnit) : null"
+      :mate-label="selfEffectPrompt ? `${selfEffectPrompt.mateUnit.actionNum}號 ${pickText(unitDisplay(selfEffectPrompt.mateUnit).name)}` : ''"
+      :rotated="!isCpu && selfEffectPrompt?.selfUnit?.owner === 'B'"
+      @choose="onChooseSelfEffectTarget"
     />
   </main>
 </template>
@@ -2065,6 +2423,30 @@ function resetSecret() {
 .borrow-pill.compact {
   padding: 3px 8px;
   font-size: 11px;
+}
+.ff-pill {
+  background: #ffe8e8;
+  color: #8f1f1f;
+}
+.switch-btn {
+  width: 100%;
+  background: #e3f2fd;
+  color: #0d47a1;
+  border: 1px solid #90caf9;
+}
+.ko-replace-modal {
+  text-align: center;
+}
+.ko-desc {
+  margin: 0;
+  font-size: 13px;
+  color: var(--sub);
+  line-height: 1.45;
+}
+.ko-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 @media (max-width: 540px) {

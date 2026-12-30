@@ -204,7 +204,13 @@ export function estimateMoveSuccessRate(diceList, costArray = [], samples = 120)
  * 解析招式在某方向上的虛擬骰特殊效果
  */
 export function parseMoveSpecials(move, orientKey) {
-  const txt = (move?.orientations?.[orientKey] || '').trim()
+  const always = (move?.alwaysEffect || '').trim()
+  const orientTxt = (move?.orientations?.[orientKey] || '').trim()
+  const parts = []
+  if (always) parts.push(always)
+  if (orientTxt && orientTxt !== '僅基礎傷害' && orientTxt !== always) parts.push(orientTxt)
+  const txt = parts.join(' / ')
+
   let energySelfDelta = 0
   let energyOppDelta = 0
   let fixSelfNextOrient = false
@@ -226,8 +232,16 @@ export function parseMoveSpecials(move, orientKey) {
     fixSelfNextOrient = true
   }
   if (txt.includes('擺成')) {
-    // 常見擺成仰躺 / 趴臥，若未載明預設交由對方決定或用倒立/仰躺
-    forceOppOrient = 'upside'
+    const orientNameMap = {
+      站立: 'stand',
+      倒立: 'upside',
+      仰躺: 'faceup',
+      趴臥: 'facedown',
+      '橫躺（左）': 'left',
+      '橫躺（右）': 'right',
+    }
+    const fm = txt.match(/擺成【([^】]+)】/)
+    forceOppOrient = (fm && orientNameMap[fm[1]]) || 'upside'
   }
   if (txt.includes('對手不能擲角色骰子')) {
     blockOppCharDie = true
@@ -245,14 +259,17 @@ export function parseMoveSpecials(move, orientKey) {
   } else {
     const perHitM = txt.match(/角色骰子每成功一次，傷害\s*\+\s*(\d+)/)
     if (perHitM) {
+      const fixedCountM = txt.match(/擲角色骰子\s*(\d+)\s*次/)
+      const totalRolls = fixedCountM ? Number(fixedCountM[1]) : 0
       multiRoll = {
-        kind: 'per-success',
+        kind: totalRolls ? 'fixed-count' : 'per-success',
         bonusPerHit: Number(perHitM[1]),
-        maxExtraRolls: 10,
-        label: `每成功一次傷害 +${perHitM[1]}`,
+        totalRolls,
+        maxExtraRolls: totalRolls ? Math.max(0, totalRolls - 1) : 10,
+        label: totalRolls ? `擲 ${totalRolls} 次（每次 +${perHitM[1]} 傷）` : `每成功一次傷害 +${perHitM[1]}`,
       }
     } else {
-      const opp3M = txt.match(/對手擲角色骰子\s*(\d+)\s*次，每擲出一次，傷害\s*\+\s*(\d+)/)
+      const opp3M = txt.match(/對手擲角色骰子\s*(\d+)\s*次，每擲出一次.*?傷害\s*\+\s*(\d+)/)
       if (opp3M) {
         multiRoll = {
           kind: 'fixed-count',

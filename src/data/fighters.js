@@ -294,7 +294,8 @@ export const FIGHTERS = [
           "facedown": "進化失敗（結束回合）",
           "left": "進化失敗（結束回合）",
           "right": "進化失敗（結束回合）"
-        }
+        },
+        "alwaysEffect": "同時擲進化骰子和角色骰子。擲出進化符號就能進化，HP 增加 30。"
       }
     ],
     "canEvolve": true,
@@ -477,14 +478,14 @@ export const FIGHTERS = [
             "effect": null,
             "isEvolutionCard": false,
             "isEvolutionSetMove": true,
-            "note": "對手下一回合，角色骰子擲出時，該招式失敗",
+            "note": "對手下一回合，角色骰子擲出【趴臥】【橫躺（左）】【橫躺（右）】時，該招式失敗",
             "orientations": {
-              "stand": "對手下一回合，角色骰子擲出時，該招式失敗",
+              "stand": "對手下一回合，角色骰子擲出【趴臥】【橫躺（左）】【橫躺（右）】時，該招式失敗",
               "upside": "僅基礎傷害",
               "faceup": "僅基礎傷害",
-              "facedown": "對手下一回合，角色骰子擲出時，該招式失敗",
-              "left": "對手下一回合，角色骰子擲出時，該招式失敗",
-              "right": "對手下一回合，角色骰子擲出時，該招式失敗"
+              "facedown": "僅基礎傷害",
+              "left": "對手下一回合，角色骰子擲出【趴臥】【橫躺（左）】【橫躺（右）】時，該招式失敗",
+              "right": "對手下一回合，角色骰子擲出【趴臥】【橫躺（左）】【橫躺（右）】時，該招式失敗"
             }
           },
           {
@@ -529,7 +530,8 @@ export const FIGHTERS = [
               "facedown": "進化失敗（結束回合）",
               "left": "進化失敗（結束回合）",
               "right": "進化失敗（結束回合）"
-            }
+            },
+            "alwaysEffect": "同時擲進化骰子和角色骰子。擲出進化符號就能進化，HP 增加 30。"
           }
         ]
       },
@@ -582,7 +584,7 @@ export const FIGHTERS = [
             "effect": "heal",
             "isEvolutionCard": false,
             "isEvolutionSetMove": true,
-            "note": "再回復 40 HP",
+            "note": "回復 20 HP / 再回復 40 HP",
             "orientations": {
               "stand": "再回復 40 HP",
               "upside": "僅基礎傷害",
@@ -590,7 +592,8 @@ export const FIGHTERS = [
               "facedown": "再回復 40 HP",
               "left": "僅基礎傷害",
               "right": "僅基礎傷害"
-            }
+            },
+            "alwaysEffect": "回復 20 HP"
           },
           {
             "code": "ESW01-011",
@@ -958,7 +961,8 @@ export const FIGHTERS = [
           "facedown": "進化失敗（結束回合）",
           "left": "進化失敗（結束回合）",
           "right": "進化失敗（結束回合）"
-        }
+        },
+        "alwaysEffect": "同時擲進化骰子和角色骰子。擲出進化符號就能進化，HP 增加 30。"
       }
     ],
     "canEvolve": true,
@@ -1142,14 +1146,14 @@ export const FIGHTERS = [
             "effect": null,
             "isEvolutionCard": false,
             "isEvolutionSetMove": true,
-            "note": "對手下一回合，角色骰子擲出時，該招式失敗",
+            "note": "對手下一回合，角色骰子擲出【倒立】【趴臥】時，該招式失敗",
             "orientations": {
-              "stand": "對手下一回合，角色骰子擲出時，該招式失敗",
-              "upside": "對手下一回合，角色骰子擲出時，該招式失敗",
+              "stand": "對手下一回合，角色骰子擲出【倒立】【趴臥】時，該招式失敗",
+              "upside": "僅基礎傷害",
               "faceup": "僅基礎傷害",
-              "facedown": "對手下一回合，角色骰子擲出時，該招式失敗",
-              "left": "對手下一回合，角色骰子擲出時，該招式失敗",
-              "right": "對手下一回合，角色骰子擲出時，該招式失敗"
+              "facedown": "僅基礎傷害",
+              "left": "對手下一回合，角色骰子擲出【倒立】【趴臥】時，該招式失敗",
+              "right": "對手下一回合，角色骰子擲出【倒立】【趴臥】時，該招式失敗"
             }
           },
           {
@@ -1194,7 +1198,8 @@ export const FIGHTERS = [
               "facedown": "進化失敗（結束回合）",
               "left": "進化失敗（結束回合）",
               "right": "進化失敗（結束回合）"
-            }
+            },
+            "alwaysEffect": "同時擲進化骰子和角色骰子。擲出進化符號就能進化，HP 增加 30。"
           }
         ]
       },
@@ -1388,7 +1393,7 @@ export const FIGHTERS = [
         "effect": "heal",
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "回復 30 HP",
+        "note": "受到的傷害 -20 / 回復 30 HP",
         "orientations": {
           "stand": "僅基礎傷害",
           "upside": "僅基礎傷害",
@@ -1396,7 +1401,8 @@ export const FIGHTERS = [
           "facedown": "回復 30 HP",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "受到的傷害 -20"
       },
       {
         "code": "STW03-003",
@@ -1620,7 +1626,8 @@ export const FIGHTERS = [
           "facedown": "進化失敗（結束回合）",
           "left": "進化失敗（結束回合）",
           "right": "進化失敗（結束回合）"
-        }
+        },
+        "alwaysEffect": "同時擲進化骰子和角色骰子。擲出進化符號就能進化，HP 增加 30。"
       }
     ],
     "canEvolve": true,
@@ -1854,7 +1861,8 @@ export const FIGHTERS = [
               "facedown": "進化失敗（結束回合）",
               "left": "進化失敗（結束回合）",
               "right": "進化失敗（結束回合）"
-            }
+            },
+            "alwaysEffect": "同時擲進化骰子和角色骰子。擲出進化符號就能進化，HP 增加 30。"
           }
         ]
       },
@@ -1906,7 +1914,7 @@ export const FIGHTERS = [
             "effect": null,
             "isEvolutionCard": false,
             "isEvolutionSetMove": true,
-            "note": "角色骰子每成功一次，傷害 +50",
+            "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +50",
             "orientations": {
               "stand": "角色骰子每成功一次，傷害 +50",
               "upside": "僅基礎傷害",
@@ -1914,7 +1922,8 @@ export const FIGHTERS = [
               "facedown": "角色骰子每成功一次，傷害 +50",
               "left": "僅基礎傷害",
               "right": "僅基礎傷害"
-            }
+            },
+            "alwaysEffect": "擲角色骰子 2 次"
           },
           {
             "code": "ESW03-011",
@@ -2069,7 +2078,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "成功的話，再使用一次",
+        "note": "無視弱點 / 成功的話，再使用一次",
         "orientations": {
           "stand": "成功的話，再使用一次",
           "upside": "僅基礎傷害",
@@ -2077,7 +2086,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "無視弱點"
       },
       {
         "code": "STW04-004",
@@ -2139,7 +2149,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "傷害 +40",
+        "note": "自己受到 30 傷害 / 傷害 +40",
         "orientations": {
           "stand": "傷害 +40",
           "upside": "僅基礎傷害",
@@ -2147,7 +2157,8 @@ export const FIGHTERS = [
           "facedown": "傷害 +40",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "自己受到 30 傷害"
       },
       {
         "code": "STW04-007",
@@ -2380,7 +2391,7 @@ export const FIGHTERS = [
         "effect": "heal",
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "再回復 20 HP",
+        "note": "回復 10 HP / 再回復 20 HP",
         "orientations": {
           "stand": "僅基礎傷害",
           "upside": "僅基礎傷害",
@@ -2388,7 +2399,8 @@ export const FIGHTERS = [
           "facedown": "再回復 20 HP",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "回復 10 HP"
       }
     ]
   },
@@ -2462,7 +2474,7 @@ export const FIGHTERS = [
         "effect": "shield",
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "受到的傷害 -30",
+        "note": "受到的傷害 -20 / 受到的傷害 -30",
         "orientations": {
           "stand": "受到的傷害 -30",
           "upside": "僅基礎傷害",
@@ -2470,7 +2482,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "受到的傷害 -20"
       },
       {
         "code": "STW06-004",
@@ -2554,7 +2567,7 @@ export const FIGHTERS = [
         "effect": "shield",
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "傷害 ×2",
+        "note": "造成與對手上一個招式相同的傷害 / 傷害 ×2",
         "orientations": {
           "stand": "傷害 ×2",
           "upside": "僅基礎傷害",
@@ -2562,7 +2575,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "傷害 ×2",
           "right": "傷害 ×2"
-        }
+        },
+        "alwaysEffect": "造成與對手上一個招式相同的傷害"
       },
       {
         "code": "PRW03-1-08",
@@ -2658,14 +2672,14 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "把對手的角色骰子擺成",
+        "note": "把對手的角色骰子擺成【倒立】",
         "orientations": {
-          "stand": "把對手的角色骰子擺成",
-          "upside": "把對手的角色骰子擺成",
+          "stand": "把對手的角色骰子擺成【倒立】",
+          "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "把對手的角色骰子擺成",
-          "right": "把對手的角色骰子擺成"
+          "left": "把對手的角色骰子擺成【倒立】",
+          "right": "把對手的角色骰子擺成【倒立】"
         }
       },
       {
@@ -2728,12 +2742,12 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "對手擲角色骰子 3 次，每擲出一次，傷害 +40",
+        "note": "對手擲角色骰子 3 次，每擲出一次【倒立】【趴臥】，傷害 +40",
         "orientations": {
-          "stand": "對手擲角色骰子 3 次，每擲出一次，傷害 +40",
-          "upside": "對手擲角色骰子 3 次，每擲出一次，傷害 +40",
-          "faceup": "對手擲角色骰子 3 次，每擲出一次，傷害 +40",
-          "facedown": "對手擲角色骰子 3 次，每擲出一次，傷害 +40",
+          "stand": "對手擲角色骰子 3 次，每擲出一次【倒立】【趴臥】，傷害 +40",
+          "upside": "對手擲角色骰子 3 次，每擲出一次【倒立】【趴臥】，傷害 +40",
+          "faceup": "對手擲角色骰子 3 次，每擲出一次【倒立】【趴臥】，傷害 +40",
+          "facedown": "對手擲角色骰子 3 次，每擲出一次【倒立】【趴臥】，傷害 +40",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         }
@@ -2953,7 +2967,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "不會因這個招式受到傷害",
+        "note": "自己受到 120 傷害 / 不會因這個招式受到傷害",
         "orientations": {
           "stand": "不會因這個招式受到傷害",
           "upside": "僅基礎傷害",
@@ -2961,7 +2975,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "自己受到 120 傷害"
       },
       {
         "code": "PRW02-2-08",
@@ -3233,14 +3248,14 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "對手下一回合，角色骰子擲出的招式不會對你造成傷害",
+        "note": "對手下一回合，角色骰子擲出【橫躺（左）】【橫躺（右）】的招式不會對你造成傷害",
         "orientations": {
-          "stand": "對手下一回合，角色骰子擲出的招式不會對你造成傷害",
+          "stand": "對手下一回合，角色骰子擲出【橫躺（左）】【橫躺（右）】的招式不會對你造成傷害",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "對手下一回合，角色骰子擲出的招式不會對你造成傷害",
-          "right": "對手下一回合，角色骰子擲出的招式不會對你造成傷害"
+          "left": "對手下一回合，角色骰子擲出【橫躺（左）】【橫躺（右）】的招式不會對你造成傷害",
+          "right": "對手下一回合，角色骰子擲出【橫躺（左）】【橫躺（右）】的招式不會對你造成傷害"
         }
       },
       {
@@ -3255,7 +3270,7 @@ export const FIGHTERS = [
         "effect": "heal",
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "再回復 20 HP",
+        "note": "回復 20 HP / 再回復 20 HP",
         "orientations": {
           "stand": "再回復 20 HP",
           "upside": "僅基礎傷害",
@@ -3263,7 +3278,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "再回復 20 HP",
           "right": "再回復 20 HP"
-        }
+        },
+        "alwaysEffect": "回復 20 HP"
       },
       {
         "code": "STW10-004",
@@ -3372,14 +3388,14 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "對手下一回合，角色骰子擲出時，該招式失敗",
+        "note": "對手下一回合，角色骰子擲出【趴臥】【橫躺（左）】【橫躺（右）】時，該招式失敗",
         "orientations": {
-          "stand": "對手下一回合，角色骰子擲出時，該招式失敗",
+          "stand": "對手下一回合，角色骰子擲出【趴臥】【橫躺（左）】【橫躺（右）】時，該招式失敗",
           "upside": "僅基礎傷害",
-          "faceup": "對手下一回合，角色骰子擲出時，該招式失敗",
-          "facedown": "對手下一回合，角色骰子擲出時，該招式失敗",
-          "left": "對手下一回合，角色骰子擲出時，該招式失敗",
-          "right": "對手下一回合，角色骰子擲出時，該招式失敗"
+          "faceup": "對手下一回合，角色骰子擲出【趴臥】【橫躺（左）】【橫躺（右）】時，該招式失敗",
+          "facedown": "僅基礎傷害",
+          "left": "僅基礎傷害",
+          "right": "僅基礎傷害"
         }
       }
     ]
@@ -3529,7 +3545,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "角色骰子每成功一次，傷害 +20",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20",
         "orientations": {
           "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "僅基礎傷害",
@@ -3537,7 +3553,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "角色骰子每成功一次，傷害 +20",
           "right": "角色骰子每成功一次，傷害 +20"
-        }
+        },
+        "alwaysEffect": "擲角色骰子 3 次"
       },
       {
         "code": "STW11-007",
@@ -3709,7 +3726,7 @@ export const FIGHTERS = [
         "effect": "heal",
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "再回復 20 HP",
+        "note": "回復 20 HP / 再回復 20 HP",
         "orientations": {
           "stand": "再回復 20 HP",
           "upside": "僅基礎傷害",
@@ -3717,7 +3734,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "再回復 20 HP",
           "right": "再回復 20 HP"
-        }
+        },
+        "alwaysEffect": "回復 20 HP"
       },
       {
         "code": "EBW01-026",
@@ -3906,7 +3924,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "角色骰子每成功一次，傷害 +30",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +30",
         "orientations": {
           "stand": "角色骰子每成功一次，傷害 +30",
           "upside": "僅基礎傷害",
@@ -3914,7 +3932,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "角色骰子每成功一次，傷害 +30",
           "right": "角色骰子每成功一次，傷害 +30"
-        }
+        },
+        "alwaysEffect": "擲角色骰子 3 次"
       },
       {
         "code": "EBW01-034",
@@ -3973,7 +3992,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "角色骰子每成功一次，傷害 +20",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +20",
         "orientations": {
           "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "僅基礎傷害",
@@ -3981,7 +4000,8 @@ export const FIGHTERS = [
           "facedown": "角色骰子每成功一次，傷害 +20",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "EBW01-037",
@@ -4352,7 +4372,7 @@ export const FIGHTERS = [
         "effect": "disrupt",
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "受到的傷害 -20",
+        "note": "受到的傷害 -10 / 受到的傷害 -20",
         "orientations": {
           "stand": "受到的傷害 -20",
           "upside": "僅基礎傷害",
@@ -4360,7 +4380,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "受到的傷害 -20",
           "right": "受到的傷害 -20"
-        }
+        },
+        "alwaysEffect": "受到的傷害 -10"
       },
       {
         "code": "EBW01-042",
@@ -4445,14 +4466,14 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "對手擲角色骰子，擲出的話，傷害 +60",
+        "note": "對手擲角色骰子，擲出【倒立】【趴臥】的話，傷害 +60",
         "orientations": {
-          "stand": "對手擲角色骰子，擲出的話，傷害 +60",
-          "upside": "對手擲角色骰子，擲出的話，傷害 +60",
-          "faceup": "對手擲角色骰子，擲出的話，傷害 +60",
-          "facedown": "對手擲角色骰子，擲出的話，傷害 +60",
-          "left": "對手擲角色骰子，擲出的話，傷害 +60",
-          "right": "對手擲角色骰子，擲出的話，傷害 +60"
+          "stand": "對手擲角色骰子，擲出【倒立】【趴臥】的話，傷害 +60",
+          "upside": "僅基礎傷害",
+          "faceup": "對手擲角色骰子，擲出【倒立】【趴臥】的話，傷害 +60",
+          "facedown": "僅基礎傷害",
+          "left": "對手擲角色骰子，擲出【倒立】【趴臥】的話，傷害 +60",
+          "right": "對手擲角色骰子，擲出【倒立】【趴臥】的話，傷害 +60"
         }
       },
       {
@@ -4626,7 +4647,8 @@ export const FIGHTERS = [
           "facedown": "受到的傷害 -20",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "受到的傷害 -20"
       },
       {
         "code": "EBW01-003",
@@ -4803,7 +4825,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "傷害 +30",
+        "note": "自己受到 20 傷害 / 傷害 +30",
         "orientations": {
           "stand": "傷害 +30",
           "upside": "傷害 +30",
@@ -4811,7 +4833,8 @@ export const FIGHTERS = [
           "facedown": "傷害 +30",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "自己受到 20 傷害"
       }
     ]
   },
@@ -4955,14 +4978,14 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "對手擲角色骰子，擲出的話，傷害 +20",
+        "note": "對手擲角色骰子，擲出【倒立】【趴臥】【橫躺（左）】【橫躺（右）】的話，傷害 +20",
         "orientations": {
-          "stand": "對手擲角色骰子，擲出的話，傷害 +20",
-          "upside": "對手擲角色骰子，擲出的話，傷害 +20",
-          "faceup": "對手擲角色骰子，擲出的話，傷害 +20",
-          "facedown": "對手擲角色骰子，擲出的話，傷害 +20",
-          "left": "對手擲角色骰子，擲出的話，傷害 +20",
-          "right": "對手擲角色骰子，擲出的話，傷害 +20"
+          "stand": "對手擲角色骰子，擲出【倒立】【趴臥】【橫躺（左）】【橫躺（右）】的話，傷害 +20",
+          "upside": "僅基礎傷害",
+          "faceup": "對手擲角色骰子，擲出【倒立】【趴臥】【橫躺（左）】【橫躺（右）】的話，傷害 +20",
+          "facedown": "僅基礎傷害",
+          "left": "對手擲角色骰子，擲出【倒立】【趴臥】【橫躺（左）】【橫躺（右）】的話，傷害 +20",
+          "right": "對手擲角色骰子，擲出【倒立】【趴臥】【橫躺（左）】【橫躺（右）】的話，傷害 +20"
         }
       },
       {
@@ -5109,7 +5132,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "角色骰子每成功一次，傷害 +20",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20",
         "orientations": {
           "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "僅基礎傷害",
@@ -5117,7 +5140,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "角色骰子每成功一次，傷害 +20",
           "right": "角色骰子每成功一次，傷害 +20"
-        }
+        },
+        "alwaysEffect": "擲角色骰子 3 次"
       },
       {
         "code": "EBW02-004",
@@ -5223,7 +5247,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "角色骰子每成功一次，傷害 +40",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +40",
         "orientations": {
           "stand": "角色骰子每成功一次，傷害 +40",
           "upside": "僅基礎傷害",
@@ -5231,7 +5255,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "角色骰子每成功一次，傷害 +40",
           "right": "角色骰子每成功一次，傷害 +40"
-        }
+        },
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "EBW02-009",
@@ -5376,7 +5401,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "傷害 +40",
+        "note": "對手下一回合，能量骰子數量 -1 / 傷害 +40",
         "orientations": {
           "stand": "傷害 +40",
           "upside": "僅基礎傷害",
@@ -5384,7 +5409,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "傷害 +40",
           "right": "傷害 +40"
-        }
+        },
+        "alwaysEffect": "對手下一回合，能量骰子數量 -1"
       },
       {
         "code": "EBW02-015",
@@ -5441,7 +5467,7 @@ export const FIGHTERS = [
         "effect": "heal",
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "傷害 +30",
+        "note": "回復 10 HP / 傷害 +30",
         "orientations": {
           "stand": "傷害 +30",
           "upside": "僅基礎傷害",
@@ -5449,7 +5475,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "回復 10 HP"
       },
       {
         "code": "EBW02-018",
@@ -5680,12 +5707,12 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "把對手的角色骰子擺成",
+        "note": "把對手的角色骰子擺成【趴臥】",
         "orientations": {
-          "stand": "把對手的角色骰子擺成",
+          "stand": "把對手的角色骰子擺成【趴臥】",
           "upside": "僅基礎傷害",
-          "faceup": "把對手的角色骰子擺成",
-          "facedown": "把對手的角色骰子擺成",
+          "faceup": "把對手的角色骰子擺成【趴臥】",
+          "facedown": "把對手的角色骰子擺成【趴臥】",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         }
@@ -6299,7 +6326,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "你下一回合可以重擲 2 次",
+        "note": "你下一回合可以重擲 / 你下一回合可以重擲 2 次",
         "orientations": {
           "stand": "你下一回合可以重擲 2 次",
           "upside": "僅基礎傷害",
@@ -6307,7 +6334,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "你下一回合可以重擲"
       },
       {
         "code": "EBW02-053",
@@ -6413,7 +6441,7 @@ export const FIGHTERS = [
         "effect": "heal",
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "HP 全部回復",
+        "note": "回復 20 HP / HP 全部回復",
         "orientations": {
           "stand": "HP 全部回復",
           "upside": "僅基礎傷害",
@@ -6421,7 +6449,8 @@ export const FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "回復 20 HP"
       },
       {
         "code": "EBW02-058",
@@ -6548,14 +6577,14 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": true,
-        "note": "對手下一回合，角色骰子擲出時，該招式失敗",
+        "note": "對手下一回合，角色骰子擲出【趴臥】【橫躺（左）】【橫躺（右）】時，該招式失敗",
         "orientations": {
-          "stand": "對手下一回合，角色骰子擲出時，該招式失敗",
+          "stand": "對手下一回合，角色骰子擲出【趴臥】【橫躺（左）】【橫躺（右）】時，該招式失敗",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
-          "facedown": "對手下一回合，角色骰子擲出時，該招式失敗",
-          "left": "對手下一回合，角色骰子擲出時，該招式失敗",
-          "right": "對手下一回合，角色骰子擲出時，該招式失敗"
+          "facedown": "僅基礎傷害",
+          "left": "對手下一回合，角色骰子擲出【趴臥】【橫躺（左）】【橫躺（右）】時，該招式失敗",
+          "right": "對手下一回合，角色骰子擲出【趴臥】【橫躺（左）】【橫躺（右）】時，該招式失敗"
         }
       },
       {
@@ -6600,7 +6629,8 @@ export const FIGHTERS = [
           "facedown": "進化失敗（結束回合）",
           "left": "進化失敗（結束回合）",
           "right": "進化失敗（結束回合）"
-        }
+        },
+        "alwaysEffect": "同時擲進化骰子和角色骰子。擲出進化符號就能進化，HP 增加 30。"
       }
     ]
   },
@@ -6659,7 +6689,7 @@ export const FIGHTERS = [
         "effect": "heal",
         "isEvolutionCard": false,
         "isEvolutionSetMove": true,
-        "note": "再回復 40 HP",
+        "note": "回復 20 HP / 再回復 40 HP",
         "orientations": {
           "stand": "再回復 40 HP",
           "upside": "僅基礎傷害",
@@ -6667,7 +6697,8 @@ export const FIGHTERS = [
           "facedown": "再回復 40 HP",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "回復 20 HP"
       },
       {
         "code": "ESW01-011",
@@ -6802,14 +6833,14 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": true,
-        "note": "對手下一回合，角色骰子擲出時，該招式失敗",
+        "note": "對手下一回合，角色骰子擲出【倒立】【趴臥】時，該招式失敗",
         "orientations": {
-          "stand": "對手下一回合，角色骰子擲出時，該招式失敗",
-          "upside": "對手下一回合，角色骰子擲出時，該招式失敗",
+          "stand": "對手下一回合，角色骰子擲出【倒立】【趴臥】時，該招式失敗",
+          "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
-          "facedown": "對手下一回合，角色骰子擲出時，該招式失敗",
-          "left": "對手下一回合，角色骰子擲出時，該招式失敗",
-          "right": "對手下一回合，角色骰子擲出時，該招式失敗"
+          "facedown": "僅基礎傷害",
+          "left": "對手下一回合，角色骰子擲出【倒立】【趴臥】時，該招式失敗",
+          "right": "對手下一回合，角色骰子擲出【倒立】【趴臥】時，該招式失敗"
         }
       },
       {
@@ -6854,7 +6885,8 @@ export const FIGHTERS = [
           "facedown": "進化失敗（結束回合）",
           "left": "進化失敗（結束回合）",
           "right": "進化失敗（結束回合）"
-        }
+        },
+        "alwaysEffect": "同時擲進化骰子和角色骰子。擲出進化符號就能進化，HP 增加 30。"
       }
     ]
   },
@@ -7109,7 +7141,8 @@ export const FIGHTERS = [
           "facedown": "進化失敗（結束回合）",
           "left": "進化失敗（結束回合）",
           "right": "進化失敗（結束回合）"
-        }
+        },
+        "alwaysEffect": "同時擲進化骰子和角色骰子。擲出進化符號就能進化，HP 增加 30。"
       }
     ]
   },
@@ -7167,7 +7200,7 @@ export const FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": true,
-        "note": "角色骰子每成功一次，傷害 +50",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +50",
         "orientations": {
           "stand": "角色骰子每成功一次，傷害 +50",
           "upside": "僅基礎傷害",
@@ -7175,7 +7208,8 @@ export const FIGHTERS = [
           "facedown": "角色骰子每成功一次，傷害 +50",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        }
+        },
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "ESW03-011",
@@ -7259,7 +7293,6 @@ export const FIGHTERS = [
     ]
   }
 ]
-
 export const SERIES_META = [
   { id: 'starter', labelKey: 'seriesStarter' },
   { id: 'explore', labelKey: 'seriesExplore' },
