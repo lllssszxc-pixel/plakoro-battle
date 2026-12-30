@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import { getType } from '../data/types'
 import { useI18n } from '../i18n'
+import { assetUrl } from '../utils/assetUrl'
 
 const props = defineProps({
   typeId: { type: String, required: true },
@@ -10,7 +11,7 @@ const props = defineProps({
 
 const { pickText } = useI18n()
 const info = computed(() => getType(props.typeId))
-const iconSrc = computed(() => `/images/ui/type-${props.typeId}.webp`)
+const iconSrc = computed(() => assetUrl(`images/ui/type-${props.typeId}.webp`))
 </script>
 
 <template>

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { getType } from '../data/types'
+import { assetUrl } from '../utils/assetUrl'
 
 const props = defineProps({
   fighter: { type: Object, required: true },
@@ -21,7 +22,7 @@ const typeInfo = computed(() => getType(props.fighter.type))
   >
     <img
       v-if="fighter.image"
-      :src="fighter.image"
+      :src="assetUrl(fighter.image)"
       :alt="fighter.name?.['zh-TW'] || fighter.id"
       class="dice-img"
       loading="lazy"

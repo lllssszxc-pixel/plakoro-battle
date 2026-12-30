@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { ORIENTATIONS } from '../data/fighters'
 import { getType } from '../data/types'
 import { useI18n } from '../i18n'
+import { assetUrl } from '../utils/assetUrl'
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -56,7 +57,7 @@ function handleEvoSuccessOrient(o) {
         >
           <div class="card-header">
             <div class="card-owner">
-              <img :src="`/images/ui/type-${move.type || fighter.type}.webp`" class="type-ico" :alt="pickText(cardType.label)" />
+              <img :src="assetUrl(`images/ui/type-${move.type || fighter.type}.webp`)" class="type-ico" :alt="pickText(cardType.label)" />
               <span>{{ pickText(fighter.name) }}</span>
             </div>
             <div v-if="!move.cost || move.cost.length === 0" class="card-cost free-cost">
@@ -67,7 +68,7 @@ function handleEvoSuccessOrient(o) {
               <img
                 v-for="(c, ci) in move.cost"
                 :key="ci"
-                :src="`/images/ui/type-${c}.webp`"
+                :src="assetUrl(`images/ui/type-${c}.webp`)"
                 :alt="c"
                 class="cost-ico"
               />
@@ -75,7 +76,7 @@ function handleEvoSuccessOrient(o) {
           </div>
 
           <div class="card-art-band">
-            <img v-if="fighter.image" :src="fighter.image" :alt="pickText(fighter.name)" class="card-poke-img" />
+            <img v-if="fighter.image" :src="assetUrl(fighter.image)" :alt="pickText(fighter.name)" class="card-poke-img" />
             <div class="card-main-info">
               <h2 class="move-title">{{ move.name }}</h2>
               <div v-if="isEvoCard" class="evo-desc">
