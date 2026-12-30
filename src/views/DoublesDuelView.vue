@@ -20,6 +20,7 @@ import FighterFigure from '../components/FighterFigure.vue'
 import TypeBadge from '../components/TypeBadge.vue'
 import FighterPickerModal from '../components/FighterPickerModal.vue'
 import MoveCardModal from '../components/MoveCardModal.vue'
+import MovePickerModal from '../components/MovePickerModal.vue'
 import SealMoveModal from '../components/SealMoveModal.vue'
 
 const SELECTABLE_FIGHTERS = FIGHTERS.filter((f) => f.series !== 'evolution')
@@ -107,6 +108,10 @@ const slotsA = ref([null, null])
 const slotsB = ref([null, null])
 
 const pickerTargetIdx = ref(null)
+const movePickerIdx = ref(null)
+const movePickerSlot = computed(() =>
+  movePickerIdx.value !== null ? currentSlots.value[movePickerIdx.value] || null : null
+)
 const currentActionNum = ref(1) // 1 -> 2 -> 3 -> 4 -> 1...
 const roundNo = ref(1)
 const declaredTargetNum = ref(null)
@@ -139,8 +144,24 @@ function openPicker(idx) {
 
 function onSelectFighter(fighter) {
   if (pickerTargetIdx.value === null) return
-  activeSlotsRef().value[pickerTargetIdx.value] = makeCharSlot(fighter)
+  const idx = pickerTargetIdx.value
+  activeSlotsRef().value[idx] = makeCharSlot(fighter, true)
   pickerTargetIdx.value = null
+  movePickerIdx.value = idx
+  playClick()
+}
+
+function openMovePicker(idx) {
+  if (!currentSlots.value[idx]) return
+  playClick()
+  movePickerIdx.value = idx
+}
+
+function confirmMovePicker() {
+  if (movePickerIdx.value !== null && currentSlots.value[movePickerIdx.value]) {
+    currentSlots.value[movePickerIdx.value].movesCollapsed = true
+  }
+  movePickerIdx.value = null
   playClick()
 }
 
@@ -566,7 +587,7 @@ function resetSecret() {
                   <button type="button" class="mini-btn" @click="openPicker(idx)">更換</button>
                 </div>
 
-                <div v-if="slot.movesCollapsed" class="collapsed-summary">
+                <div class="collapsed-summary">
                   <div class="sum-row">
                     <span class="sum-lbl">已選招式：</span>
                     <div class="sum-pills">
@@ -593,89 +614,10 @@ function resetSecret() {
                       </span>
                     </div>
                   </div>
-                  <button type="button" class="mini-btn edit-moves-btn" @click="slot.movesCollapsed = false">
-                    編輯招式
+                  <button type="button" class="mini-btn edit-moves-btn" @click="openMovePicker(idx)">
+                    編輯招式（招式卡）
                   </button>
                 </div>
-
-                <template v-else>
-                  <div v-if="slot.fighter.canEvolve" class="evo-toggle-box">
-                    <div class="evo-toggle-copy">
-                      <strong>是否使用進化套組？</strong>
-                      <small>全部招式（含 ESW）皆可選；只有「進化！」需開啟才能勾選</small>
-                    </div>
-                    <div class="segmented mini-seg">
-                      <button type="button" :class="{ active: !slot.useEvoSet }" @click="setSlotEvoSet(slot, false)">
-                        不使用
-                      </button>
-                      <button type="button" :class="{ active: slot.useEvoSet }" @click="setSlotEvoSet(slot, true)">
-                        使用
-                      </button>
-                    </div>
-                  </div>
-
-                  <div class="sub-cfg">
-                    <div class="cfg-lbl">基礎招式卡（{{ slot.baseMoves.length }}/4）：</div>
-                    <div class="chip-row">
-                      <button
-                        v-for="(mv, mIdx) in slot.fighter.moves"
-                        :key="mv.code || mv.name"
-                        type="button"
-                        class="move-chip"
-                        :class="{
-                          active: slot.baseMoves.includes(mIdx),
-                          'is-evo-card': mv.isEvolutionCard,
-                          'is-locked': isEvoMoveLocked(mv, slot.useEvoSet),
-                        }"
-                        @click="toggleMove(slot, 'baseMoves', mIdx)"
-                      >
-                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
-                        <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[0]" class="sub-cfg evo-box">
-                    <div class="cfg-lbl">
-                      一階進化（{{ slot.fighter.evolutionLine[0].name }}，{{ slot.evo1Moves.length }}/4）：
-                    </div>
-                    <div class="chip-row">
-                      <button
-                        v-for="(mv, mIdx) in slot.fighter.evolutionLine[0].moves"
-                        :key="mv.code || mv.name"
-                        type="button"
-                        class="move-chip"
-                        :class="{ active: slot.evo1Moves.includes(mIdx), 'is-evo-card': mv.isEvolutionCard }"
-                        @click="toggleMove(slot, 'evo1Moves', mIdx)"
-                      >
-                        {{ mv.isEvolutionCard ? `✨${mv.name}` : mv.name }}
-                        <span class="mono">{{ mv.isEvolutionCard ? '免費' : mv.damage }}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <div v-if="slot.useEvoSet && slot.fighter.evolutionLine?.[1]" class="sub-cfg evo-box">
-                    <div class="cfg-lbl">
-                      完全進化（{{ slot.fighter.evolutionLine[1].name }}，{{ slot.evo2Moves.length }}/4）：
-                    </div>
-                    <div class="chip-row">
-                      <button
-                        v-for="(mv, mIdx) in slot.fighter.evolutionLine[1].moves"
-                        :key="mv.code || mv.name"
-                        type="button"
-                        class="move-chip"
-                        :class="{ active: slot.evo2Moves.includes(mIdx) }"
-                        @click="toggleMove(slot, 'evo2Moves', mIdx)"
-                      >
-                        {{ mv.name }} <span class="mono">{{ mv.damage }}</span>
-                      </button>
-                    </div>
-                  </div>
-
-                  <button type="button" class="btn btn-primary btn-sm collapse-done-btn" @click="slot.movesCollapsed = true">
-                    ✓ 確認招式並收合
-                  </button>
-                </template>
               </div>
             </article>
           </div>
@@ -884,6 +826,22 @@ function resetSecret() {
       :title="`暗選寶可夢（${secretSide === 'A' ? t('trainerA') : t('trainerB')} · ${actionNumbersFor(secretSide)[pickerTargetIdx ?? 0]}號）`"
       @close="pickerTargetIdx = null"
       @select="onSelectFighter"
+    />
+
+    <MovePickerModal
+      :open="!!movePickerSlot"
+      :fighter="movePickerSlot?.fighter || null"
+      :use-evo-set="movePickerSlot?.useEvoSet || false"
+      :base-moves="movePickerSlot?.baseMoves || []"
+      :evo1-moves="movePickerSlot?.evo1Moves || []"
+      :evo2-moves="movePickerSlot?.evo2Moves || []"
+      :title="`${secretSide === 'A' ? t('trainerA') : t('trainerB')} · ${actionNumbersFor(secretSide)[movePickerIdx ?? 0]}號`"
+      @update:use-evo-set="(v) => movePickerSlot && setSlotEvoSet(movePickerSlot, v)"
+      @toggle-base="(i) => movePickerSlot && toggleMove(movePickerSlot, 'baseMoves', i)"
+      @toggle-evo1="(i) => movePickerSlot && toggleMove(movePickerSlot, 'evo1Moves', i)"
+      @toggle-evo2="(i) => movePickerSlot && toggleMove(movePickerSlot, 'evo2Moves', i)"
+      @close="movePickerIdx = null"
+      @confirm="confirmMovePicker"
     />
 
     <MoveCardModal
