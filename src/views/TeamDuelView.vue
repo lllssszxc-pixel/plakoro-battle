@@ -1311,7 +1311,7 @@ function resetToSecret() {
 }
 .slots-grid-3 {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   gap: 12px;
 }
 .slot-card {
@@ -1422,9 +1422,9 @@ function resetToSecret() {
 
 /* 上下反向面對面對戰 */
 .tabletop-shell {
-  padding-top: 60px;
-  padding-bottom: 44px;
-  max-width: 720px;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 56px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+  max-width: min(820px, 100%);
 }
 .tabletop-layout {
   display: flex;
@@ -1809,7 +1809,7 @@ function resetToSecret() {
   color: #fff;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 540px) {
   .slots-grid-3 {
     grid-template-columns: 1fr;
   }

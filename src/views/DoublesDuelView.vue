@@ -1136,9 +1136,9 @@ function resetSecret() {
 
 /* Tabletop vertical flip */
 .tabletop-shell {
-  padding-top: 60px;
-  padding-bottom: 44px;
-  max-width: 820px;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 56px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+  max-width: min(920px, 100%);
 }
 .tabletop-layout {
   display: flex;
@@ -1182,7 +1182,7 @@ function resetSecret() {
 }
 .dbl-pair {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 10px;
 }
 .unit-box {
@@ -1506,7 +1506,7 @@ function resetSecret() {
   border-radius: 999px;
 }
 
-@media (max-width: 720px) {
+@media (max-width: 540px) {
   .pair-grid,
   .dbl-pair {
     grid-template-columns: 1fr;

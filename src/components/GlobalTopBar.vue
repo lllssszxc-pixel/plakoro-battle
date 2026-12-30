@@ -62,7 +62,11 @@ const { musicEnabled, toggleMusic } = useSound()
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 16px;
+  padding:
+    calc(env(safe-area-inset-top, 0px) + 10px)
+    calc(env(safe-area-inset-right, 0px) + clamp(10px, 2.5vw, 18px))
+    8px
+    calc(env(safe-area-inset-left, 0px) + clamp(10px, 2.5vw, 18px));
   pointer-events: none;
 }
 

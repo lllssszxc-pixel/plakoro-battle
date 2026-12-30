@@ -181,7 +181,7 @@ function selectMode(mode) {
   font-weight: 600;
 }
 
-@media (max-width: 680px) {
+@media (max-width: 520px) {
   .title-badge-wrap {
     padding: 14px 22px;
   }

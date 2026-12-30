@@ -3,6 +3,7 @@ import { ref, computed } from 'vue'
 import { FIGHTERS, STANDARD_HP } from '../data/fighters'
 import { resolveMoveOutcome } from '../utils/battleMath'
 import {
+  isEvoMoveLocked,
   getDisplayFighter,
   getNextStageInfo,
   getNextStageName,
@@ -1031,9 +1032,9 @@ function resetSecret() {
 
 /* 上下反向面對面布局 */
 .tabletop-shell {
-  padding-top: 62px;
-  padding-bottom: 44px;
-  max-width: 680px;
+  padding-top: calc(env(safe-area-inset-top, 0px) + 56px);
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 40px);
+  max-width: min(760px, 100%);
 }
 .tabletop-layout {
   display: flex;

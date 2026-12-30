@@ -154,13 +154,14 @@ function handleEvoSuccessOrient(o) {
 <style scoped>
 .move-zoom-shell {
   width: 100%;
-  max-width: 540px;
-  max-height: 92vh;
+  max-width: min(560px, 100%);
+  max-height: min(92vh, 92dvh);
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  padding: 14px;
+  gap: 10px;
+  padding: clamp(10px, 2.5vw, 14px);
   border-radius: 20px;
   background: rgba(250, 250, 246, 0.97);
   box-shadow: 0 22px 60px rgba(10, 18, 28, 0.42);

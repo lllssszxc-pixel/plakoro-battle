@@ -30,7 +30,7 @@ body {
   background-repeat: no-repeat;
 }
 
-@supports (-webkit-touch-callout: none) {
+@media (max-width: 1024px), (hover: none) {
   body {
     background-attachment: scroll;
   }
@@ -48,6 +48,8 @@ button {
   cursor: pointer;
   border: none;
   background: transparent;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 button:disabled {
@@ -189,10 +191,12 @@ img {
 
 .segmented {
   display: inline-flex;
+  flex-wrap: wrap;
   background: rgba(236, 234, 227, 0.95);
   border-radius: var(--radius-pill);
   padding: 3px;
   gap: 2px;
+  max-width: 100%;
 }
 
 .segmented button {
@@ -219,14 +223,19 @@ img {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding:
+    calc(env(safe-area-inset-top, 0px) + clamp(8px, 2vw, 16px))
+    calc(env(safe-area-inset-right, 0px) + clamp(8px, 2vw, 16px))
+    calc(env(safe-area-inset-bottom, 0px) + clamp(8px, 2vw, 16px))
+    calc(env(safe-area-inset-left, 0px) + clamp(8px, 2vw, 16px));
 }
 
 .modal-card {
   width: 100%;
   max-width: 560px;
-  max-height: 88vh;
+  max-height: min(88vh, 88dvh);
   overflow: auto;
+  -webkit-overflow-scrolling: touch;
   background: #ffffff;
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-modal);
@@ -237,8 +246,13 @@ img {
   width: 100%;
   max-width: 1120px;
   margin: 0 auto;
-  padding: 74px 20px 64px;
+  padding:
+    calc(env(safe-area-inset-top, 0px) + clamp(60px, 8vw, 76px))
+    calc(env(safe-area-inset-right, 0px) + clamp(10px, 3vw, 24px))
+    calc(env(safe-area-inset-bottom, 0px) + 56px)
+    calc(env(safe-area-inset-left, 0px) + clamp(10px, 3vw, 24px));
   min-height: 100vh;
+  min-height: 100dvh;
 }
 
 .view-shell.wide {
@@ -264,12 +278,14 @@ img {
   transform: translateY(-6px);
 }
 
-@media (max-width: 768px) {
-  body {
-    background-attachment: scroll;
+@media (max-width: 480px) {
+  .segmented button {
+    padding: 5px 10px;
+    font-size: 12px;
   }
-  .view-shell {
-    padding: 68px 12px 64px;
+  .btn {
+    padding: 9px 14px;
+    font-size: 13px;
   }
 }
 

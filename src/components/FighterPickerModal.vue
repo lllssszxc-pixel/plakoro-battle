@@ -109,26 +109,29 @@ const grouped = computed(() => {
 
 <style scoped>
 .picker-modal {
-  max-width: 860px;
-  max-height: 86vh;
+  width: min(860px, 100%);
+  max-width: min(860px, 100%);
+  max-height: min(88vh, 88dvh);
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
 .picker-head {
-  padding: 16px 20px 10px;
+  padding: clamp(12px, 2.5vw, 18px) clamp(12px, 3vw, 20px) 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
 }
 .picker-head h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: clamp(15.5px, 3vw, 18.5px);
   font-weight: 900;
 }
 .close-btn {
   width: 34px;
   height: 34px;
+  flex-shrink: 0;
   border-radius: 50%;
   background: var(--line);
   font-size: 20px;
@@ -137,22 +140,23 @@ const grouped = computed(() => {
   justify-content: center;
 }
 .picker-filters {
-  padding: 0 20px 10px;
+  padding: 0 clamp(12px, 3vw, 20px) 10px;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
 }
 .picker-search {
+  flex: 1 1 150px;
   margin-left: auto;
   padding: 6px 12px;
   border-radius: 999px;
   border: 1.5px solid var(--line-strong);
   font-size: 12.5px;
-  min-width: 170px;
+  min-width: 130px;
 }
 .evo-hint-bar {
-  margin: 0 20px 8px;
+  margin: 0 clamp(12px, 3vw, 20px) 8px;
   padding: 7px 12px;
   border-radius: 10px;
   background: #f4ecff;
@@ -162,8 +166,9 @@ const grouped = computed(() => {
   border-bottom: 1px solid var(--line);
 }
 .picker-body {
-  padding: 12px 20px 22px;
+  padding: 12px clamp(12px, 3vw, 20px) 22px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -176,8 +181,8 @@ const grouped = computed(() => {
 }
 .fighter-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 132px), 1fr));
+  gap: clamp(8px, 2vw, 12px);
 }
 .fighter-card {
   background: var(--bg);

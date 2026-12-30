@@ -180,12 +180,16 @@ function enter(target) {
   font-weight: 600;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 520px) {
   .entry-grid {
     grid-template-columns: 1fr;
   }
   .entry-card {
-    min-height: 170px;
+    padding: 20px 18px;
+    min-height: 156px;
+  }
+  .entry-name {
+    font-size: 26px;
   }
 }
 </style>

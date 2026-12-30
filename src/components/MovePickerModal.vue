@@ -186,13 +186,15 @@ function handleToggle(mIdx) {
 
 <style scoped>
 .move-picker-modal {
-  width: min(920px, 95vw);
-  max-height: 90vh;
-  padding: 16px;
+  width: min(920px, 100%);
+  max-width: min(920px, 100%);
+  max-height: min(90vh, 90dvh);
+  padding: clamp(12px, 2.5vw, 18px);
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 10px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
   background: rgba(250, 250, 246, 0.98);
 }
 
@@ -217,7 +219,7 @@ function handleToggle(mIdx) {
 
 .mp-fighter-info h3 {
   margin: 2px 0 4px;
-  font-size: 20px;
+  font-size: clamp(17px, 3vw, 21px);
   font-weight: 900;
 }
 
@@ -298,9 +300,9 @@ function handleToggle(mIdx) {
 
 .mp-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
   gap: 14px 12px;
-  padding-top: 6px;
+  padding-top: 8px;
 }
 
 .mp-card-btn {
@@ -339,13 +341,18 @@ function handleToggle(mIdx) {
 }
 
 .mp-footer {
+  position: sticky;
+  bottom: -1px;
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 10px;
-  padding-top: 8px;
+  margin-top: 4px;
+  padding: 10px 4px 2px;
+  background: rgba(250, 250, 246, 0.96);
   border-top: 1.5px solid var(--line);
+  z-index: 10;
 }
 
 .mp-summary {
@@ -354,9 +361,15 @@ function handleToggle(mIdx) {
   color: var(--ink-strong);
 }
 
-@media (max-width: 620px) {
+@media (max-width: 560px) {
   .mp-grid {
     grid-template-columns: 1fr;
+  }
+  .mp-footer {
+    justify-content: center;
+  }
+  .mp-footer .btn {
+    width: 100%;
   }
 }
 </style>
