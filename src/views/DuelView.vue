@@ -716,12 +716,12 @@ function onVirtualRollComplete(result) {
     blockCharDieB.value = false
   }
 
-  // 能量不足失敗
+  // 能量不足失敗（發動失敗同樣進入冷卻一回合）
   if (!move.isEvolutionCard && !result.energySuccess) {
-    if (isA) lastMoveA.value = ''
-    else lastMoveB.value = ''
-    battleLog.value.unshift(`R${roundNo.value}｜${isA ? labelA.value : labelB.value}「${move.name}」虛擬擲骰能量不足，招式失敗！`)
-    showToast('能量不足，招式失敗！回合結束')
+    if (isA) lastMoveA.value = getMoveCooldownKey(move)
+    else lastMoveB.value = getMoveCooldownKey(move)
+    battleLog.value.unshift(`R${roundNo.value}｜${isA ? labelA.value : labelB.value}「${move.name}」虛擬擲骰能量不足，招式失敗！（下回合冷卻中）`)
+    showToast('能量不足，招式失敗！該招式冷卻一回合')
     finishTurnAfterAction()
     return
   }
@@ -977,13 +977,14 @@ function finishTurnAfterAction() {
 
 function handleMoveFail() {
   const acting = zoomedMove.value?.side
-  const mvName = zoomedMove.value?.move?.name
+  const mv = zoomedMove.value?.move
+  const mvName = mv?.name
   zoomedMove.value = null
   pushHistory()
-  if (acting === 'A') lastMoveA.value = ''
-  else lastMoveB.value = ''
-  battleLog.value.unshift(`R${roundNo.value}｜${acting === 'A' ? '玩家 A' : '玩家 B'}「${mvName}」能量不夠，招式失敗！換對方行動。`)
-  showToast('能量不夠，招式失敗！回合結束')
+  if (acting === 'A') lastMoveA.value = getMoveCooldownKey(mv)
+  else lastMoveB.value = getMoveCooldownKey(mv)
+  battleLog.value.unshift(`R${roundNo.value}｜${acting === 'A' ? '玩家 A' : '玩家 B'}「${mvName}」能量不夠，招式失敗！（下回合冷卻中）換對方行動。`)
+  showToast('能量不夠，招式失敗！該招式冷卻一回合')
   finishTurnAfterAction()
 }
 

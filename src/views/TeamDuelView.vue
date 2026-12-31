@@ -770,9 +770,9 @@ function onVirtualRollComplete(result) {
   atk.blockCharDie = false
 
   if (!move.isEvolutionCard && !result.energySuccess) {
-    atk.lastUsedMove = ''
-    logs.value.unshift(`R${roundNo.value}｜${isA ? labelA.value : labelB.value}「${move.name}」虛擬擲骰能量不足，招式失敗！`)
-    showToast('能量不足，招式失敗！回合結束')
+    atk.lastUsedMove = getMoveCooldownKey(move)
+    logs.value.unshift(`R${roundNo.value}｜${isA ? labelA.value : labelB.value}「${move.name}」虛擬擲骰能量不足，招式失敗！（下回合冷卻中）`)
+    showToast('能量不足，招式失敗！該招式冷卻一回合')
     advanceTurn(side)
     return
   }
@@ -1057,9 +1057,9 @@ function handleMoveFail() {
   zoomedMove.value = null
   pushHistory()
   const slot = side === 'A' ? activeA.value : activeB.value
-  if (slot) slot.lastUsedMove = ''
-  logs.value.unshift(`R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'}「${move.name}」能量不夠，招式失敗！`)
-  showToast('能量不夠，招式失敗！回合結束')
+  if (slot) slot.lastUsedMove = getMoveCooldownKey(move)
+  logs.value.unshift(`R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'}「${move.name}」能量不夠，招式失敗！（下回合冷卻中）`)
+  showToast('能量不夠，招式失敗！該招式冷卻一回合')
   advanceTurn(side)
 }
 
