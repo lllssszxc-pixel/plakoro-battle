@@ -27,6 +27,8 @@ import MovePickerModal from '../components/MovePickerModal.vue'
 import MoveCardModal from '../components/MoveCardModal.vue'
 import VirtualRollModal from '../components/VirtualRollModal.vue'
 
+import { useLoadoutStore, clonePresetSnapshot } from '../composables/useLoadoutStore'
+
 const props = defineProps({
   initialRoomCode: { type: String, default: '' },
 })
@@ -38,6 +40,8 @@ const SELECTABLE = FIGHTERS.filter((f) => f.series !== 'evolution')
 const { pickText } = useI18n()
 const { showToast } = useStore()
 const { playClick, playEvolve } = useSound()
+const { teams: savedTeams, presetsForFighter } = useLoadoutStore()
+const myDraftPresets = ref({})
 
 const {
   status,
@@ -358,11 +362,29 @@ function toggleMyRoster6(id) {
   playClick()
 }
 
+function loadSavedTeamOnline(teamId) {
+  if (!teamId) return
+  const tm = savedTeams.value.find((t) => t.id === teamId)
+  if (!tm) return
+  const ids = []
+  const map = {}
+  for (const m of tm.members) {
+    if (!ids.includes(m.fighterId)) {
+      ids.push(m.fighterId)
+      if (m.presetSnapshot) map[m.fighterId] = clonePresetSnapshot(m.presetSnapshot)
+    }
+  }
+  myRoster6.value = ids.slice(0, 6)
+  myDraftPresets.value = map
+  playClick()
+}
+
 function randomRoster6() {
   myRoster6.value = [...SELECTABLE]
     .sort(() => Math.random() - 0.5)
     .slice(0, 6)
     .map((f) => f.id)
+  myDraftPresets.value = {}
   playClick()
 }
 
@@ -380,11 +402,30 @@ function openSlotPicker(idx) {
   pickerSlotIdx.value = idx
 }
 
+function applyOnlinePresetToSlot(slot, snap) {
+  if (!slot || !snap) return
+  const c = clonePresetSnapshot(snap)
+  const f = fighterOf(slot)
+  if (!f) return
+  slot.useEvoSet = Boolean(f.canEvolve && c.useEvoSet)
+  if (c.baseMoves?.length) slot.baseMoves = [...c.baseMoves]
+  if (c.evo1Moves?.length) slot.evo1Moves = [...c.evo1Moves]
+  if (c.evo2Moves?.length) slot.evo2Moves = [...c.evo2Moves]
+  slot.diceMode = c.diceMode || 'optimal'
+  slot.energyDice =
+    c.energyDice?.length >= 3
+      ? cloneDiceList(c.energyDice)
+      : createOptimalDiceSet(f, movesOf(slot, 0), 3)
+}
+
 function onSelectFighter(f) {
   if (pickerSlotIdx.value === null) return
   const idx = pickerSlotIdx.value
+  const slot = makeSlot(f)
+  const snap = myDraftPresets.value?.[f.id]
+  if (snap) applyOnlinePresetToSlot(slot, snap)
   const copy = [...myTeam.value]
-  copy[idx] = makeSlot(f)
+  copy[idx] = slot
   myTeam.value = copy
   pickerSlotIdx.value = null
   movePickerSlotIdx.value = idx
@@ -709,6 +750,15 @@ function sendRematch() {
           <h2>先選擇你的 6 隻陣容（{{ myRoster6.length }} / 6）</h2>
           <button type="button" class="mini-btn" @click="randomRoster6">隨機選 6 隻</button>
         </div>
+        <select
+          class="preset-apply-sel"
+          style="width:100%;max-width:100%;margin-bottom:10px;padding:7px 10px;"
+          :value="''"
+          @change="loadSavedTeamOnline($event.target.value); $event.target.value = ''"
+        >
+          <option value="">{{ savedTeams.length ? '加入隊伍：選擇已儲存隊伍...' : '加入隊伍（尚未在「配置」建立隊伍）' }}</option>
+          <option v-for="tm in savedTeams" :key="tm.id" :value="tm.id">{{ tm.name }}</option>
+        </select>
         <div class="roster-grid">
           <button
             v-for="f in SELECTABLE"
@@ -752,6 +802,15 @@ function sendRematch() {
               <FighterFigure :fighter="fighterOf(slot)" :size="58" />
               <strong>{{ pickText(fighterOf(slot).name) }}</strong>
               <span class="pill pill-soft">🎲 {{ slot.diceMode === 'custom' ? '自定義' : '最佳' }}</span>
+              <select
+                v-if="presetsForFighter(slot.fighterId).length > 0 && !myReady"
+                class="preset-apply-sel"
+                :value="''"
+                @change="(e) => { const p = presetsForFighter(slot.fighterId).find((x) => x.id === e.target.value); if (p) { applyOnlinePresetToSlot(slot, p); showToast(`已暫時套用配置「${p.name}」`) } e.target.value = '' }"
+              >
+                <option value="">套用儲存配置...</option>
+                <option v-for="p in presetsForFighter(slot.fighterId)" :key="p.id" :value="p.id">{{ p.name }}</option>
+              </select>
               <div class="slot-btns">
                 <button type="button" class="mini-btn" :disabled="myReady" @click="movePickerSlotIdx = idx">招式與能量骰</button>
                 <button type="button" class="mini-btn" :disabled="myReady" @click="openSlotPicker(idx)">更換</button>

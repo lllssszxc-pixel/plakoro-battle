@@ -15,6 +15,7 @@ import BattleEntryView from './views/BattleEntryView.vue'
 import PokemonDexView from './views/PokemonDexView.vue'
 import CollectionView from './views/CollectionView.vue'
 import TradeView from './views/TradeView.vue'
+import ConfigView from './views/ConfigView.vue'
 import VirtualDiceView from './views/VirtualDiceView.vue'
 import VirtualFriendHubView from './views/VirtualFriendHubView.vue'
 import OnlineBattleView from './views/OnlineBattleView.vue'
@@ -69,6 +70,7 @@ const VIEW_MAP = {
   'pokemon-dex': { component: PokemonDexView },
   collection: { component: CollectionView },
   trade: { component: TradeView },
+  config: { component: ConfigView },
   virtual: { component: VirtualDiceView },
   'virtual-friend-hub': { component: VirtualFriendHubView },
   'online-battle': { component: OnlineBattleView },

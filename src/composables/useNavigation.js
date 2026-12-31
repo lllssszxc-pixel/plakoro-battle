@@ -30,6 +30,7 @@ const HUB_VIEWS = new Set([
   'pokemon-dex',
   'collection',
   'trade',
+  'config',
   'duel',
   'virtual',
   'virtual-hub-cpu',
@@ -69,7 +70,8 @@ export function useNavigation() {
       v === 'battle-entry' ||
       v === 'pokemon-dex' ||
       v === 'collection' ||
-      v === 'trade'
+      v === 'trade' ||
+      v === 'config'
     ) {
       navigate('entry', { force: true })
     }

@@ -32,6 +32,7 @@ import SelectDiceModal from '../components/SelectDiceModal.vue'
 import VirtualRollModal from '../components/VirtualRollModal.vue'
 import RosterDraftPanel from '../components/RosterDraftPanel.vue'
 import RosterPreviewStrip from '../components/RosterPreviewStrip.vue'
+import { useLoadoutStore, clonePresetSnapshot } from '../composables/useLoadoutStore'
 
 const props = defineProps({
   diceMode: { type: String, default: 'physical' }, // 'physical' | 'virtual'
@@ -68,16 +69,23 @@ const currentAllowedIds = computed(() =>
 const opponentRosterIds = computed(() =>
   draftMode.value === 'roster' ? (secretSide.value === 'A' ? rosterPoolB.value : rosterPoolA.value) : []
 )
+const { presetsForFighter } = useLoadoutStore()
+const draftPresetsA = ref({})
+const draftPresetsB = ref({})
 function onDraftFree() {
   draftMode.value = 'free'
   rosterPoolA.value = []
   rosterPoolB.value = []
+  draftPresetsA.value = {}
+  draftPresetsB.value = {}
   draftDone.value = true
 }
 function onDraftRosterComplete(payload) {
   draftMode.value = 'roster'
   rosterPoolA.value = payload.rosterA
   rosterPoolB.value = payload.rosterB
+  draftPresetsA.value = payload.presetsA || {}
+  draftPresetsB.value = payload.presetsB || {}
   draftDone.value = true
   secretSide.value = 'A'
   secretRevealed.value = true
@@ -395,6 +403,46 @@ function onDiceConfigConfirm(payload) {
   if (typeof cfg.after === 'function') cfg.after()
 }
 
+function applySnapshotToSide(side, snap, fighter) {
+  if (!snap || !fighter) return
+  const c = clonePresetSnapshot(snap)
+  const baseMoves = c.baseMoves?.length ? c.baseMoves : [0, 1, 2, 3].filter((i) => i < fighter.moves.length)
+  const evo1Def = fighter.evolutionLine?.[0]
+    ? [0, 1, 2, 3].filter((i) => i < fighter.evolutionLine[0].moves.length)
+    : []
+  const evo2Def = fighter.evolutionLine?.[1]
+    ? [0, 1, 2, 3].filter((i) => i < fighter.evolutionLine[1].moves.length)
+    : []
+  const dice =
+    c.energyDice?.length >= 3
+      ? cloneDiceList(c.energyDice)
+      : createOptimalDiceSet(fighter, baseMoves.map((i) => fighter.moves[i]).filter(Boolean), 3)
+  if (side === 'A') {
+    useEvoSetA.value = Boolean(fighter.canEvolve && c.useEvoSet)
+    movesA.value = baseMoves
+    evo1MovesA.value = c.evo1Moves?.length ? c.evo1Moves : evo1Def
+    evo2MovesA.value = c.evo2Moves?.length ? c.evo2Moves : evo2Def
+    diceModeA.value = c.diceMode || 'optimal'
+    energyDiceA.value = dice
+  } else {
+    useEvoSetB.value = Boolean(fighter.canEvolve && c.useEvoSet)
+    movesB.value = baseMoves
+    evo1MovesB.value = c.evo1Moves?.length ? c.evo1Moves : evo1Def
+    evo2MovesB.value = c.evo2Moves?.length ? c.evo2Moves : evo2Def
+    diceModeB.value = c.diceMode || 'optimal'
+    energyDiceB.value = dice
+  }
+}
+
+function applySavedPresetToCurrent(presetId) {
+  if (!presetId || !currentPick.value) return
+  const p = presetsForFighter(currentPick.value.id).find((x) => x.id === presetId)
+  if (!p) return
+  applySnapshotToSide(secretSide.value, p, currentPick.value)
+  playClick()
+  showToast(`已暫時套用配置「${p.name}」（對戰調整不會更動原儲存配置）`)
+}
+
 function onSelectFighter(fighter, autoCollapse = false) {
   const defaultMoves = [0, 1, 2, 3].filter((i) => i < fighter.moves.length)
   const evo1Default = fighter.evolutionLine?.[0]
@@ -422,6 +470,10 @@ function onSelectFighter(fighter, autoCollapse = false) {
     movesCollapsedB.value = true
     diceModeB.value = 'optimal'
     energyDiceB.value = createOptimalDiceSet(fighter, pickedBaseMoves, 3)
+  }
+  const draftedSnap = (secretSide.value === 'A' ? draftPresetsA.value : draftPresetsB.value)?.[fighter.id]
+  if (draftedSnap) {
+    applySnapshotToSide(secretSide.value, draftedSnap, fighter)
   }
   pickerOpen.value = false
   if (!autoCollapse) movePickerOpen.value = true
@@ -1234,6 +1286,17 @@ function resetSecret() {
                 </div>
               </div>
               <div class="setup-action-row">
+                <select
+                  v-if="currentPick && presetsForFighter(currentPick.id).length > 0"
+                  class="preset-apply-sel"
+                  :value="''"
+                  @change="applySavedPresetToCurrent($event.target.value); $event.target.value = ''"
+                >
+                  <option value="">套用儲存配置...</option>
+                  <option v-for="p in presetsForFighter(currentPick.id)" :key="p.id" :value="p.id">
+                    {{ p.name }}
+                  </option>
+                </select>
                 <span v-if="isVirtual" class="pill pill-soft dice-mode-badge">
                   🎲 能量骰（{{ currentEnergyDice.length || 3 }} 顆）：{{ currentDiceMode === 'custom' ? '自定義' : '最佳配置' }}
                 </span>

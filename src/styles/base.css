@@ -296,3 +296,14 @@ img {
     transition: none !important;
   }
 }
+
+.preset-apply-sel {
+  padding: 5px 9px;
+  border-radius: 9px;
+  border: 1.5px solid #4c86b8;
+  background: #f0f7ff;
+  color: #153c5e;
+  font-size: 11.5px;
+  font-weight: 800;
+  max-width: 170px;
+}

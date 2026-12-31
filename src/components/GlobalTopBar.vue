@@ -16,13 +16,13 @@ const { musicEnabled, toggleMusic } = useSound()
         id="btn-topbar-back"
         class="icon-btn back-chip"
         type="button"
-        :title="['battle-entry', 'pokemon-dex', 'collection', 'trade', 'duel', 'virtual'].includes(currentView) ? '返回首頁' : t('home')"
+        :title="['battle-entry', 'pokemon-dex', 'collection', 'trade', 'config', 'duel', 'virtual'].includes(currentView) ? '返回首頁' : t('home')"
         @click="goBack"
       >
         <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
           <path d="M15 18l-6-6 6-6" />
         </svg>
-        <span class="back-label">{{ ['battle-entry', 'pokemon-dex', 'collection', 'trade'].includes(currentView) ? '返回首頁' : '返回選單' }}</span>
+        <span class="back-label">{{ ['battle-entry', 'pokemon-dex', 'collection', 'trade', 'config'].includes(currentView) ? '返回首頁' : '返回選單' }}</span>
       </button>
     </div>
 

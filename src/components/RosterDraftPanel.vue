@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { FIGHTERS } from '../data/fighters'
+import { useLoadoutStore, clonePresetSnapshot } from '../composables/useLoadoutStore'
 import { useI18n } from '../i18n'
 import { useSound } from '../composables/useSound'
 import FighterFigure from './FighterFigure.vue'
@@ -17,12 +18,17 @@ const emit = defineEmits(['free', 'roster-complete'])
 
 const { pickText } = useI18n()
 const { playClick } = useSound()
+const { teams, presetsForFighter } = useLoadoutStore()
 
 const SELECTABLE = FIGHTERS.filter((f) => f.series !== 'evolution')
 
 const step = ref('choose') // 'choose' | 'pickA' | 'handoff' | 'pickB'
 const rosterA = ref([])
 const rosterB = ref([])
+const presetsMapA = ref({}) // { [fighterId]: clonedPresetSnapshot }
+const presetsMapB = ref({})
+const selectedTeamIdA = ref('')
+const selectedTeamIdB = ref('')
 
 const currentList = computed({
   get: () => (step.value === 'pickB' ? rosterB.value : rosterA.value),
@@ -31,6 +37,23 @@ const currentList = computed({
     else rosterA.value = v
   },
 })
+
+const currentPresetsMap = computed({
+  get: () => (step.value === 'pickB' ? presetsMapB.value : presetsMapA.value),
+  set: (v) => {
+    if (step.value === 'pickB') presetsMapB.value = v
+    else presetsMapA.value = v
+  },
+})
+
+const currentTeamId = computed({
+  get: () => (step.value === 'pickB' ? selectedTeamIdB.value : selectedTeamIdA.value),
+  set: (v) => {
+    if (step.value === 'pickB') selectedTeamIdB.value = v
+    else selectedTeamIdA.value = v
+  },
+})
+
 const currentLabel = computed(() => (step.value === 'pickB' ? props.labelB : props.labelA))
 
 function isSelected(id) {
@@ -40,16 +63,70 @@ function isSelected(id) {
 function toggleFighter(f) {
   if (currentList.value.some((x) => x.id === f.id)) {
     currentList.value = currentList.value.filter((x) => x.id !== f.id)
+    const nextMap = { ...currentPresetsMap.value }
+    delete nextMap[f.id]
+    currentPresetsMap.value = nextMap
   } else if (currentList.value.length < 6) {
     currentList.value = [...currentList.value, f]
+    // 若該寶可夢只有 1 種配置，預先帶入快照（此階段不顯示招式與能量骰）
+    const pList = presetsForFighter(f.id)
+    if (pList.length === 1) {
+      currentPresetsMap.value = {
+        ...currentPresetsMap.value,
+        [f.id]: clonePresetSnapshot(pList[0]),
+      }
+    }
   }
+  playClick()
+}
+
+function onSelectPresetForFighter(fighterId, presetId) {
+  const nextMap = { ...currentPresetsMap.value }
+  if (!presetId) {
+    delete nextMap[fighterId]
+  } else {
+    const found = presetsForFighter(fighterId).find((p) => p.id === presetId)
+    if (found) nextMap[fighterId] = clonePresetSnapshot(found)
+  }
+  currentPresetsMap.value = nextMap
+  playClick()
+}
+
+function onLoadSavedTeam(teamId) {
+  currentTeamId.value = teamId
+  if (!teamId) return
+  const team = teams.value.find((t) => t.id === teamId)
+  if (!team) return
+  const picked = []
+  const pMap = {}
+  for (const m of team.members) {
+    const f = SELECTABLE.find((x) => x.id === m.fighterId)
+    if (f && !picked.some((x) => x.id === f.id)) {
+      picked.push(f)
+      if (m.presetSnapshot) {
+        pMap[f.id] = clonePresetSnapshot(m.presetSnapshot)
+      }
+    }
+  }
+  currentList.value = picked.slice(0, 6)
+  currentPresetsMap.value = pMap
   playClick()
 }
 
 function randomFillSix() {
   const pool = [...SELECTABLE].sort(() => Math.random() - 0.5).slice(0, 6)
   currentList.value = pool
+  currentPresetsMap.value = {}
+  currentTeamId.value = ''
   playClick()
+}
+
+function cloneMap(map) {
+  const out = {}
+  for (const [fid, snap] of Object.entries(map || {})) {
+    if (snap) out[fid] = clonePresetSnapshot(snap)
+  }
+  return out
 }
 
 function confirmRoster() {
@@ -61,6 +138,8 @@ function confirmRoster() {
       emit('roster-complete', {
         rosterA: rosterA.value.map((f) => f.id),
         rosterB: cpuPool.map((f) => f.id),
+        presetsA: cloneMap(presetsMapA.value),
+        presetsB: {},
       })
       return
     }
@@ -70,6 +149,8 @@ function confirmRoster() {
   emit('roster-complete', {
     rosterA: rosterA.value.map((f) => f.id),
     rosterB: rosterB.value.map((f) => f.id),
+    presetsA: cloneMap(presetsMapA.value),
+    presetsB: cloneMap(presetsMapB.value),
   })
 }
 </script>
@@ -128,12 +209,48 @@ function confirmRoster() {
         </div>
       </div>
 
-      <!-- 已選 6 格預覽列 -->
+      <!-- 加入隊伍下拉選單（此階段不顯示能量骰與招式卡） -->
+      <div class="load-team-bar">
+        <label class="lt-label">
+          <span>加入隊伍：</span>
+          <select
+            id="select-load-team"
+            class="lt-select"
+            :value="currentTeamId"
+            @change="onLoadSavedTeam($event.target.value)"
+          >
+            <option value="">
+              {{ teams.length ? '選擇已儲存的隊伍帶入...' : '尚未建立隊伍（可至主頁「配置」新增）' }}
+            </option>
+            <option v-for="tm in teams" :key="tm.id" :value="tm.id">
+              {{ tm.name }}
+            </option>
+          </select>
+        </label>
+        <small class="lt-hint">※ 招式與能量骰配置將於暗選階段才顯示，臨時調整不會更動原儲存隊伍</small>
+      </div>
+
+      <!-- 已選 6 格預覽列（若該寶可夢有儲存配置，僅以下拉選單選擇配置名稱） -->
       <div class="picked-strip">
         <div v-for="i in 6" :key="i" class="picked-slot" :class="{ filled: !!currentList[i - 1] }">
           <template v-if="currentList[i - 1]">
             <FighterFigure :fighter="currentList[i - 1]" :size="36" />
             <span>{{ pickText(currentList[i - 1].name) }}</span>
+            <select
+              v-if="presetsForFighter(currentList[i - 1].id).length > 0"
+              class="slot-preset-sel"
+              :value="currentPresetsMap[currentList[i - 1].id]?.id || ''"
+              @change="onSelectPresetForFighter(currentList[i - 1].id, $event.target.value)"
+            >
+              <option value="">預設配置</option>
+              <option
+                v-for="p in presetsForFighter(currentList[i - 1].id)"
+                :key="p.id"
+                :value="p.id"
+              >
+                {{ p.name }}
+              </option>
+            </select>
           </template>
           <span v-else class="mono empty-num">#{{ i }}</span>
         </div>
@@ -182,7 +299,7 @@ function confirmRoster() {
   background: rgba(255, 255, 255, 0.94);
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 .draft-head {
   text-align: center;
@@ -280,6 +397,39 @@ function confirmRoster() {
   display: flex;
   gap: 8px;
 }
+.load-team-bar {
+  background: #f0f7ff;
+  border: 1.5px solid #96bddf;
+  border-radius: 12px;
+  padding: 9px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lt-label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 900;
+  color: #153c5e;
+}
+.lt-select {
+  flex: 1 1 200px;
+  min-width: 160px;
+  padding: 6px 10px;
+  border-radius: 9px;
+  border: 1.5px solid #4c86b8;
+  background: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+}
+.lt-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: #466987;
+}
 .picked-strip {
   display: grid;
   grid-template-columns: repeat(6, minmax(0, 1fr));
@@ -289,8 +439,8 @@ function confirmRoster() {
   border-radius: 10px;
   border: 1.5px dashed var(--line-strong);
   background: var(--bg);
-  min-height: 62px;
-  padding: 4px;
+  min-height: 76px;
+  padding: 5px 4px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -298,12 +448,22 @@ function confirmRoster() {
   text-align: center;
   font-size: 10.5px;
   font-weight: 800;
-  gap: 2px;
+  gap: 3px;
 }
 .picked-slot.filled {
   border-style: solid;
   border-color: #6ab023;
   background: #f5ffea;
+}
+.slot-preset-sel {
+  width: 100%;
+  max-width: 100%;
+  padding: 2px 4px;
+  border-radius: 6px;
+  border: 1px solid #6ab023;
+  background: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
 }
 .empty-num {
   color: var(--sub);

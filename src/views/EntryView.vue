@@ -44,6 +44,15 @@ const HOME_ITEMS = [
     desc: '建立「所需要的東西」與「可以提供的東西」清單，自選角色骰與能量晶片數量分享交換！',
     cls: 'is-trade',
   },
+  {
+    id: 'config',
+    domId: 'btn-home-config',
+    tag: '隊伍 · 招式配置',
+    emoji: '🧰',
+    title: '配置',
+    desc: '儲存「我的配置」（單隻最多 5 組）與「我的隊伍」（6 隻不重複最多 5 隊），對戰一鍵帶入！',
+    cls: 'is-config',
+  },
 ]
 
 function enter(target) {
@@ -58,7 +67,7 @@ function enter(target) {
       <div class="brand-card">
         <img :src="assetUrl('images/app-icon-192.png')" alt="Plakoro對戰！" class="brand-icon" />
         <h1 class="brand-title">{{ SITE_CONFIG.brandName }}</h1>
-        <p class="brand-sub">Plakoro 對戰、圖鑑、收藏與交易一站搞定</p>
+        <p class="brand-sub">Plakoro 對戰、圖鑑、收藏、交易與配置一站搞定</p>
       </div>
 
       <div class="home-grid">
@@ -177,6 +186,10 @@ function enter(target) {
 }
 .home-card.is-trade {
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(255, 241, 207, 0.95) 100%);
+}
+.home-card.is-config {
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(214, 247, 241, 0.95) 100%);
+  grid-column: 1 / -1;
 }
 
 .home-card:hover {

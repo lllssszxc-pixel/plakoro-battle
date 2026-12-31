@@ -31,6 +31,7 @@ import SwitchRuleModal from '../components/SwitchRuleModal.vue'
 import SwitchCharRollModal from '../components/SwitchCharRollModal.vue'
 import RosterDraftPanel from '../components/RosterDraftPanel.vue'
 import RosterPreviewStrip from '../components/RosterPreviewStrip.vue'
+import { useLoadoutStore, clonePresetSnapshot } from '../composables/useLoadoutStore'
 
 const SELECTABLE_FIGHTERS = FIGHTERS.filter((f) => f.series !== 'evolution')
 
@@ -192,16 +193,23 @@ const currentAllowedIds = computed(() =>
 const opponentRosterIds = computed(() =>
   draftMode.value === 'roster' ? (secretSide.value === 'A' ? rosterPoolB.value : rosterPoolA.value) : []
 )
+const { presetsForFighter } = useLoadoutStore()
+const draftPresetsA = ref({})
+const draftPresetsB = ref({})
 function onDraftFree() {
   draftMode.value = 'free'
   rosterPoolA.value = []
   rosterPoolB.value = []
+  draftPresetsA.value = {}
+  draftPresetsB.value = {}
   draftDone.value = true
 }
 function onDraftRosterComplete(payload) {
   draftMode.value = 'roster'
   rosterPoolA.value = payload.rosterA
   rosterPoolB.value = payload.rosterB
+  draftPresetsA.value = payload.presetsA || {}
+  draftPresetsB.value = payload.presetsB || {}
   draftDone.value = true
   secretSide.value = 'A'
   secretRevealed.value = true
@@ -400,10 +408,37 @@ function openPicker(idx) {
   pickerTargetIdx.value = idx
 }
 
+function applySnapshotToSlot(slot, snap) {
+  if (!slot || !snap) return
+  const c = clonePresetSnapshot(snap)
+  const f = slot.fighter
+  slot.useEvoSet = Boolean(f.canEvolve && c.useEvoSet)
+  if (c.baseMoves?.length) slot.selectedMoves = [...c.baseMoves]
+  if (c.evo1Moves?.length) slot.evo1Moves = [...c.evo1Moves]
+  if (c.evo2Moves?.length) slot.evo2Moves = [...c.evo2Moves]
+  slot.diceMode = c.diceMode || 'optimal'
+  slot.energyDice =
+    c.energyDice?.length >= 3
+      ? cloneDiceList(c.energyDice)
+      : createOptimalDiceSet(f, slotMovesByStage(slot, 0), 3)
+}
+
+function applySavedPresetToSlot(slot, presetId) {
+  if (!slot || !presetId) return
+  const p = presetsForFighter(slot.fighter.id).find((x) => x.id === presetId)
+  if (!p) return
+  applySnapshotToSlot(slot, p)
+  playClick()
+  showToast(`已暫時套用配置「${p.name}」（對戰調整不會更動原儲存配置）`)
+}
+
 function onSelectFighter(fighter) {
   if (pickerTargetIdx.value === null) return
   const idx = pickerTargetIdx.value
-  activeRosterRef().value[idx] = makeSlot(fighter, true)
+  const slot = makeSlot(fighter, true)
+  const draftedSnap = (secretSide.value === 'A' ? draftPresetsA.value : draftPresetsB.value)?.[fighter.id]
+  if (draftedSnap) applySnapshotToSlot(slot, draftedSnap)
+  activeRosterRef().value[idx] = slot
   pickerTargetIdx.value = null
   movePickerIdx.value = idx
   playClick()
@@ -1396,6 +1431,17 @@ function resetToSecret() {
                     </div>
                   </div>
                   <div class="slot-actions-row">
+                    <select
+                      v-if="presetsForFighter(slot.fighter.id).length > 0"
+                      class="preset-apply-sel"
+                      :value="''"
+                      @change="applySavedPresetToSlot(slot, $event.target.value); $event.target.value = ''"
+                    >
+                      <option value="">套用配置...</option>
+                      <option v-for="p in presetsForFighter(slot.fighter.id)" :key="p.id" :value="p.id">
+                        {{ p.name }}
+                      </option>
+                    </select>
                     <span v-if="isVirtual" class="pill pill-soft dice-mode-badge">
                       🎲 能量骰：{{ slot.diceMode === 'custom' ? '自定義' : '最佳' }}
                     </span>
