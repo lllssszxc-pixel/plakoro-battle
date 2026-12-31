@@ -1496,8 +1496,11 @@ function resetToSecret() {
               class="mini-unit"
               :class="{ current: idx === activeIdxB, ko: s.ko }"
             >
-              <FighterFigure :fighter="slotDisplay(s)" :size="24" />
-              <span class="mono">{{ s.ko ? 'KO' : s.hp }}</span>
+              <div class="mini-unit-top">
+                <FighterFigure :fighter="slotDisplay(s)" :size="24" />
+                <span class="mini-unit-hp mono">{{ s.ko ? 'KO' : s.hp }}</span>
+              </div>
+              <span class="mini-unit-name">{{ pickText(slotDisplay(s).name) }}</span>
             </div>
           </div>
 
@@ -1654,8 +1657,11 @@ function resetToSecret() {
               class="mini-unit"
               :class="{ current: idx === activeIdxA, ko: s.ko }"
             >
-              <FighterFigure :fighter="slotDisplay(s)" :size="24" />
-              <span class="mono">{{ s.ko ? 'KO' : s.hp }}</span>
+              <div class="mini-unit-top">
+                <FighterFigure :fighter="slotDisplay(s)" :size="24" />
+                <span class="mini-unit-hp mono">{{ s.ko ? 'KO' : s.hp }}</span>
+              </div>
+              <span class="mini-unit-name">{{ pickText(slotDisplay(s).name) }}</span>
             </div>
           </div>
 
@@ -2090,15 +2096,36 @@ function resetToSecret() {
   gap: 6px;
 }
 .mini-unit {
-  background: rgba(255, 255, 255, 0.72);
+  background: rgba(255, 255, 255, 0.78);
   border: 1.5px solid var(--line-strong);
   border-radius: 8px;
-  padding: 3px 8px;
+  padding: 4px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+  font-size: 11px;
+  font-weight: 800;
+  min-width: 0;
+}
+.mini-unit-top {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 11px;
+  gap: 4px;
+}
+.mini-unit-hp {
+  font-size: 11.5px;
+  font-weight: 900;
+}
+.mini-unit-name {
+  font-size: 10.5px;
   font-weight: 800;
+  line-height: 1.15;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .mini-unit.current {
   background: var(--accent);
