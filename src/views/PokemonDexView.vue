@@ -7,6 +7,7 @@ import ViewHeader from '../components/ViewHeader.vue'
 import FighterFigure from '../components/FighterFigure.vue'
 import TypeBadge from '../components/TypeBadge.vue'
 import MoveCardVisual from '../components/MoveCardVisual.vue'
+import PackContentsPanel from '../components/PackContentsPanel.vue'
 
 const { t, pickText } = useI18n()
 const { playClick } = useSound()
@@ -176,7 +177,7 @@ const nextStageName = computed(() => {
           <div v-if="selectedFighter.canEvolve" class="evo-toggle-box">
             <div class="evo-toggle-copy">
               <strong>是否使用進化套組？</strong>
-              <small>選擇「使用進化套組」才會顯示進化套組招式（含「進化！」）與後續進化寶可夢的招式</small>
+              <small>選擇「使用進化套組」才會顯示進化套組能量骰／晶片（並保留啟程套組資訊）、進化套組招式與後續進化寶可夢招式</small>
             </div>
             <div class="segmented">
               <button type="button" :class="{ active: !useEvoSet }" @click="setEvoMode(false)">
@@ -187,6 +188,9 @@ const nextStageName = computed(() => {
               </button>
             </div>
           </div>
+
+          <!-- 購買時配置的能量骰公母面與能量晶片（置於招式上方） -->
+          <PackContentsPanel :fighter="selectedFighter" :use-evo-set="useEvoSet" />
 
           <!-- 進化階段分頁 -->
           <div v-if="selectedFighter.canEvolve && useEvoSet" class="stage-tabs">
