@@ -497,11 +497,17 @@ function setSlotEvoSet(slot, val) {
   if (!slot?.fighter?.canEvolve) return
   slot.useEvoSet = val
   if (!val) {
+    const prevLen = slot.selectedMoves.length
     const filtered = slot.selectedMoves.filter((i) => {
       const mv = slot.fighter.moves[i]
       return mv && !mv.isEvolutionCard
     })
-    slot.selectedMoves = filtered.length ? filtered : [0]
+    while (filtered.length < prevLen) {
+      const nextIdx = slot.fighter.moves.findIndex((mv, i) => !mv.isEvolutionCard && !filtered.includes(i))
+      if (nextIdx === -1) break
+      filtered.push(nextIdx)
+    }
+    slot.selectedMoves = filtered.length ? filtered.sort((a, b) => a - b) : [0]
   }
   refreshSlotOptimalDice(slot)
   playClick()
@@ -873,7 +879,9 @@ function onVirtualRollComplete(result) {
   const blocked = def.effects.includes('invincible')
 
   let totalDmg = res.damage
-  if (sp.multiRoll && result.multiHits > 1) {
+  if (typeof result.extraMultiBonusDamage === 'number') {
+    totalDmg += result.extraMultiBonusDamage
+  } else if (sp.multiRoll && result.multiHits > 1) {
     totalDmg += (result.multiHits - 1) * sp.multiRoll.bonusPerHit
   }
   if (result.energyBonusDamage > 0) totalDmg += result.energyBonusDamage
@@ -1157,7 +1165,7 @@ function handleOrientationSelect(orient) {
   const res = resolveMoveOutcome(move, orient.key, move.type || atkDisplay.type, defDisplay.weakness)
 
   const blocked = def.effects.includes('invincible')
-  const finalDmg = blocked ? 0 : res.damage
+  const finalDmg = blocked ? 0 : res.damage + (orient.extraMultiBonusDamage || 0)
   def.hp = Math.max(0, def.hp - finalDmg)
   if (res.heal > 0) atk.hp = Math.min(atk.maxHp, atk.hp + res.heal)
   if (res.selfDamage > 0) atk.hp = Math.max(0, atk.hp - res.selfDamage)

@@ -495,11 +495,17 @@ function setUseEvoSet(val) {
 
   if (!val) {
     const target = isA ? movesA : movesB
+    const prevLen = target.value.length
     const filtered = target.value.filter((i) => {
       const mv = fighter.moves[i]
       return mv && !mv.isEvolutionCard
     })
-    target.value = filtered.length ? filtered : [0]
+    while (filtered.length < prevLen) {
+      const nextIdx = fighter.moves.findIndex((mv, i) => !mv.isEvolutionCard && !filtered.includes(i))
+      if (nextIdx === -1) break
+      filtered.push(nextIdx)
+    }
+    target.value = filtered.length ? filtered.sort((a, b) => a - b) : [0]
   }
   refreshCurrentOptimalDice()
   playClick()
@@ -828,9 +834,11 @@ function onVirtualRollComplete(result) {
   const res = resolveMoveOutcome(move, result.orient.key, move.type || atk.type, def.weakness)
   const sp = result.specials || {}
 
-  // 避免重複計算「傷害 +XX」和 multiRoll
+  // 避免重複計算「傷害 +XX」和 multiRoll（同時避免首擲未命中時漏算後續命中）
   let totalDmg = res.damage
-  if (sp.multiRoll && result.multiHits > 1) {
+  if (typeof result.extraMultiBonusDamage === 'number') {
+    totalDmg += result.extraMultiBonusDamage
+  } else if (sp.multiRoll && result.multiHits > 1) {
     totalDmg += (result.multiHits - 1) * sp.multiRoll.bonusPerHit
   }
   if (result.energyBonusDamage > 0) {
@@ -1083,13 +1091,14 @@ function handleOrientationSelect(orient) {
   const atk = isA ? displayA.value : displayB.value
   const def = isA ? displayB.value : displayA.value
   const res = resolveMoveOutcome(move, orient.key, move.type || atk.type, def.weakness)
+  const totalPhysDmg = res.damage + (orient.extraMultiBonusDamage || 0)
 
   if (isA) {
-    hpB.value = Math.max(0, hpB.value - res.damage)
+    hpB.value = Math.max(0, hpB.value - totalPhysDmg)
     if (res.heal > 0) hpA.value = Math.min(maxHpA.value, hpA.value + res.heal)
     if (res.selfDamage > 0) hpA.value = Math.max(0, hpA.value - res.selfDamage)
   } else {
-    hpA.value = Math.max(0, hpA.value - res.damage)
+    hpA.value = Math.max(0, hpA.value - totalPhysDmg)
     if (res.heal > 0) hpB.value = Math.min(maxHpB.value, hpB.value + res.heal)
     if (res.selfDamage > 0) hpB.value = Math.max(0, hpB.value - res.selfDamage)
   }
@@ -1100,7 +1109,7 @@ function handleOrientationSelect(orient) {
   if (res.selfDamage) extras.push(`自傷 ${res.selfDamage}`)
 
   battleLog.value.unshift(
-    `R${roundNo.value}｜${isA ? '玩家 A' : '玩家 B'}「${move.name}」擲出【${orient.label}】→ 造成 ${res.damage} 傷害${extras.length ? `（${extras.join('、')}）` : ''}`
+    `R${roundNo.value}｜${isA ? '玩家 A' : '玩家 B'}「${move.name}」擲出【${orient.label}】→ 造成 ${totalPhysDmg} 傷害${extras.length ? `（${extras.join('、')}）` : ''}`
   )
 
   const targetHp = isA ? hpB.value : hpA.value

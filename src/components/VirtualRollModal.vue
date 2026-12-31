@@ -8,6 +8,8 @@ import {
   rollEvolutionDie,
   checkEnergyCost,
   parseMoveSpecials,
+  getMoveMultiRollInfo,
+  computeMultiRollExtraDamage,
   isOrientEffectSuccess,
 } from '../utils/virtualDice'
 import { useI18n } from '../i18n'
@@ -67,10 +69,17 @@ const activeSpecial = computed(() => {
   return parseMoveSpecials(props.move, charResult.value.key)
 })
 
+const moveMultiRoll = computed(() => getMoveMultiRollInfo(props.move))
+
 const totalMultiBonus = computed(() => {
-  const sp = activeSpecial.value
-  if (!sp?.multiRoll) return 0
-  return multiHits.value * sp.multiRoll.bonusPerHit
+  const mr = moveMultiRoll.value
+  if (!mr) return 0
+  return multiHits.value * mr.bonusPerHit
+})
+
+const extraMultiBonus = computed(() => {
+  if (!props.move || !charResult.value || !moveMultiRoll.value) return 0
+  return computeMultiRollExtraDamage(props.move, charResult.value.key, multiHits.value, moveMultiRoll.value)
 })
 
 const energyBonusInfo = computed(() => {
@@ -127,7 +136,7 @@ function finishRoll(charOnly) {
     energyResults.value = props.diceToRoll.map((d) => rollEnergyDie(d))
     hasResolvedInitial.value = true
     if (isEvoCard.value) {
-      // 官方進化骰：4 面成功進化、2 面進化失敗（4/6 = 66.7%，與能量骰無關）
+      // 官方進化骰：4 面成功進化、2 面失敗（4/6 = 66.7%，與能量骰無關）
       evoSuccess.value = rollEvolutionDie().success
     } else {
       evoSuccess.value = false
@@ -150,7 +159,7 @@ function finishRoll(charOnly) {
     multiHits.value = 0
   }
 
-  const sp = parseMoveSpecials(props.move, charResult.value?.key || orient.key)
+  const mr = moveMultiRoll.value
   const successHit = !props.blockCharDie && isOrientEffectSuccess(props.move, orient.key)
 
   if (!charOnly) {
@@ -158,14 +167,14 @@ function finishRoll(charOnly) {
       canRollAgain.value = false
       return
     }
-    // 第一次擲骰即算第一次（Req 14）
-    if (!isEvoCard.value && sp.multiRoll && !props.blockCharDie) {
+    // 第一次擲骰即算第一次（Req 14）；若為固定次數（如颶風之尾 3 次），即使首擲未命中仍須繼續擲完剩餘次數
+    if (!isEvoCard.value && mr && !props.blockCharDie) {
       rollHistory.value.push({ step: 1, orient, success: successHit })
-      if (successHit) {
-        multiHits.value = 1
-        canRollAgain.value = sp.multiRoll.maxExtraRolls > 0
+      multiHits.value = successHit ? 1 : 0
+      if (mr.kind === 'fixed-count') {
+        canRollAgain.value = mr.totalRolls > 1
       } else {
-        canRollAgain.value = false
+        canRollAgain.value = successHit && mr.maxExtraRolls > 0
       }
     } else {
       canRollAgain.value = false
@@ -174,13 +183,13 @@ function finishRoll(charOnly) {
     // 續擲角色骰（Req 14）
     const stepNo = rollHistory.value.length + 1
     rollHistory.value.push({ step: stepNo, orient, success: successHit })
-    if (sp.multiRoll?.kind === 'fixed-count') {
+    if (mr?.kind === 'fixed-count') {
       if (successHit) multiHits.value += 1
-      canRollAgain.value = stepNo < sp.multiRoll.totalRolls
+      canRollAgain.value = stepNo < mr.totalRolls
     } else {
       if (successHit) {
         multiHits.value += 1
-        canRollAgain.value = stepNo < (sp.multiRoll?.maxExtraRolls || 10)
+        canRollAgain.value = stepNo < (mr?.maxExtraRolls || 10)
       } else {
         canRollAgain.value = false
       }
@@ -224,6 +233,7 @@ function finishAndEmit() {
     evoSuccess: evoSuccess.value,
     multiHits: multiHits.value,
     multiBonusDamage: totalMultiBonus.value,
+    extraMultiBonusDamage: extraMultiBonus.value,
     energyBonusDamage: energyBonusInfo.value?.amount || 0,
     rollHistory: rollHistory.value,
     specials: activeSpecial.value,
@@ -343,7 +353,12 @@ function finishAndEmit() {
         <!-- 多次角色骰紀錄（Req 14） -->
         <div v-if="rollHistory.length > 0" class="vr-multi-log">
           <div class="vr-multi-title">
-            連續判定紀錄（累計成功 <strong>{{ multiHits }}</strong> 次，額外 <strong>+{{ totalMultiBonus }}</strong> 傷）：
+            <template v-if="moveMultiRoll?.kind === 'fixed-count'">
+              連續判定（已擲 <strong>{{ rollHistory.length }} / {{ moveMultiRoll.totalRolls }}</strong> 次｜累計成功 <strong>{{ multiHits }}</strong> 次，傷害 <strong>+{{ totalMultiBonus }}</strong>）：
+            </template>
+            <template v-else>
+              連續判定紀錄（累計成功 <strong>{{ multiHits }}</strong> 次，額外 <strong>+{{ totalMultiBonus }}</strong> 傷）：
+            </template>
           </div>
           <div class="vr-multi-pills">
             <span
@@ -365,7 +380,11 @@ function finishAndEmit() {
             class="btn btn-lime"
             @click="rollAgainCharOnly"
           >
-            🎲 再丟一次（角色骰）
+            {{
+              moveMultiRoll?.kind === 'fixed-count'
+                ? `🎲 再丟一次角色骰（第 ${rollHistory.length + 1} / ${moveMultiRoll.totalRolls} 次）`
+                : '🎲 再丟一次（角色骰）'
+            }}
           </button>
           <button
             v-if="!rolling && (!canRollAgain || isCpu)"

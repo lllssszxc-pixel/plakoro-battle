@@ -296,6 +296,69 @@ export function estimateMoveSuccessRate(diceList, costArray = []) {
 }
 
 /**
+ * 取得招式本身的多次角色骰設定（不依賴第一次擲出的方向，避免首擲未命中時遺失追擲機會）
+ */
+export function getMoveMultiRollInfo(move) {
+  if (!move || move.isEvolutionCard) return null
+  const orientTexts = Object.values(move.orientations || {})
+    .map((t) => String(t || '').trim())
+    .filter((t) => t && t !== '僅基礎傷害')
+  const combined = [move.alwaysEffect || '', move.note || '', ...orientTexts].join(' / ')
+
+  if (combined.includes('只要成功，就繼續擲角色骰子')) {
+    const bonusM = combined.match(/傷害\s*\+\s*(\d+)/)
+    const bonusPerHit = bonusM ? Number(bonusM[1]) : 30
+    return {
+      kind: 'while-success',
+      bonusPerHit,
+      totalRolls: 0,
+      maxExtraRolls: 10,
+      label: `只要成功就繼續擲（每次 +${bonusPerHit} 傷）`,
+    }
+  }
+
+  const perHitM = combined.match(/角色骰子每成功一次，傷害\s*\+\s*(\d+)/)
+  if (perHitM) {
+    const fixedCountM = combined.match(/擲角色骰子\s*(\d+)\s*次/)
+    const totalRolls = fixedCountM ? Number(fixedCountM[1]) : 0
+    const bonusPerHit = Number(perHitM[1])
+    return {
+      kind: totalRolls ? 'fixed-count' : 'per-success',
+      bonusPerHit,
+      totalRolls,
+      maxExtraRolls: totalRolls ? Math.max(0, totalRolls - 1) : 10,
+      label: totalRolls ? `擲 ${totalRolls} 次（每次 +${bonusPerHit} 傷）` : `每成功一次傷害 +${bonusPerHit}`,
+    }
+  }
+
+  const opp3M = combined.match(/對手擲角色骰子\s*(\d+)\s*次，每擲出一次.*?傷害\s*\+\s*(\d+)/)
+  if (opp3M) {
+    const totalRolls = Number(opp3M[1])
+    const bonusPerHit = Number(opp3M[2])
+    return {
+      kind: 'fixed-count',
+      bonusPerHit,
+      totalRolls,
+      maxExtraRolls: Math.max(0, totalRolls - 1),
+      label: `連續判定 ${totalRolls} 次（每次 +${bonusPerHit} 傷）`,
+    }
+  }
+
+  return null
+}
+
+/**
+ * 計算多次角色骰中「尚未被 resolveMoveOutcome(move, firstOrientKey) 計入」的額外傷害
+ * （避免首擲命中重複計算，也避免首擲未命中漏算後續命中）
+ */
+export function computeMultiRollExtraDamage(move, firstOrientKey, multiHits, multiRoll) {
+  if (!multiRoll || !multiHits || multiHits <= 0) return 0
+  const firstOrientTxt = (move?.orientations?.[firstOrientKey] || '').trim()
+  const firstAlreadyCounted = /傷害\s*\+\s*\d+/.test(firstOrientTxt) ? 1 : 0
+  return Math.max(0, multiHits - firstAlreadyCounted) * (multiRoll.bonusPerHit || 0)
+}
+
+/**
  * 解析招式在某方向上的虛擬骰特殊效果
  */
 export function parseMoveSpecials(move, orientKey) {
@@ -311,7 +374,7 @@ export function parseMoveSpecials(move, orientKey) {
   let fixSelfNextOrient = false
   let forceOppOrient = ''
   let blockOppCharDie = false
-  let multiRoll = null
+  let multiRoll = getMoveMultiRollInfo(move)
   let bonusPerEnergyType = null
 
   // 自己下一回合能量骰數量增減
@@ -340,41 +403,6 @@ export function parseMoveSpecials(move, orientKey) {
   }
   if (txt.includes('對手不能擲角色骰子')) {
     blockOppCharDie = true
-  }
-
-  // 多次角色骰判定（Req 14）
-  if (txt.includes('只要成功，就繼續擲角色骰子')) {
-    const bonusM = txt.match(/傷害\s*\+\s*(\d+)/)
-    multiRoll = {
-      kind: 'while-success',
-      bonusPerHit: bonusM ? Number(bonusM[1]) : 30,
-      maxExtraRolls: 10,
-      label: `只要成功就繼續擲（每次 +${bonusM ? bonusM[1] : 30} 傷）`,
-    }
-  } else {
-    const perHitM = txt.match(/角色骰子每成功一次，傷害\s*\+\s*(\d+)/)
-    if (perHitM) {
-      const fixedCountM = txt.match(/擲角色骰子\s*(\d+)\s*次/)
-      const totalRolls = fixedCountM ? Number(fixedCountM[1]) : 0
-      multiRoll = {
-        kind: totalRolls ? 'fixed-count' : 'per-success',
-        bonusPerHit: Number(perHitM[1]),
-        totalRolls,
-        maxExtraRolls: totalRolls ? Math.max(0, totalRolls - 1) : 10,
-        label: totalRolls ? `擲 ${totalRolls} 次（每次 +${perHitM[1]} 傷）` : `每成功一次傷害 +${perHitM[1]}`,
-      }
-    } else {
-      const opp3M = txt.match(/對手擲角色骰子\s*(\d+)\s*次，每擲出一次.*?傷害\s*\+\s*(\d+)/)
-      if (opp3M) {
-        multiRoll = {
-          kind: 'fixed-count',
-          bonusPerHit: Number(opp3M[2]),
-          totalRolls: Number(opp3M[1]),
-          maxExtraRolls: Math.max(0, Number(opp3M[1]) - 1),
-          label: `連續判定 ${opp3M[1]} 次（每次 +${opp3M[2]} 傷）`,
-        }
-      }
-    }
   }
 
   // 每有 1 個特定能量，傷害 +XX

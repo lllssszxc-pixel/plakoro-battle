@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { ORIENTATIONS } from '../data/fighters'
+import { getMoveMultiRollInfo } from '../utils/virtualDice'
 import MoveCardVisual from './MoveCardVisual.vue'
 
 const props = defineProps({
@@ -15,6 +16,29 @@ const props = defineProps({
 const emit = defineEmits(['fail', 'evolve-success', 'select-orientation', 'cancel', 'confirm-use'])
 
 const isEvoCard = computed(() => Boolean(props.move?.isEvolutionCard))
+const multiRollInfo = computed(() => getMoveMultiRollInfo(props.move))
+const isFixedMultiRoll = computed(() => !props.virtualMode && !isEvoCard.value && multiRollInfo.value?.kind === 'fixed-count' && multiRollInfo.value.totalRolls > 1)
+const multiCountOptions = computed(() => {
+  const n = multiRollInfo.value?.totalRolls || 0
+  return Array.from({ length: n + 1 }, (_, i) => i)
+})
+
+function handleSelectMultiHits(hits) {
+  const mr = multiRollInfo.value
+  if (!mr) return
+  const baseOrient = hits > 0
+    ? ORIENTATIONS.find((o) => o.key === 'stand') || ORIENTATIONS[0]
+    : ORIENTATIONS.find((o) => o.key === 'upside') || ORIENTATIONS[1]
+  emit('select-orientation', {
+    ...baseOrient,
+    label: `擲 ${mr.totalRolls} 次・成功 ${hits} 次`,
+    multiHits: hits,
+    multiTotalRolls: mr.totalRolls,
+    multiBonusDamage: hits * mr.bonusPerHit,
+    extraMultiBonusDamage: hits > 1 ? (hits - 1) * mr.bonusPerHit : 0,
+  })
+}
+
 const evoStep = ref('initial') // 'initial' | 'success-roll'
 
 watch(
@@ -126,6 +150,43 @@ function handleEvoSuccessOrient(o) {
               </button>
             </div>
           </div>
+        </div>
+
+        <!-- 實體骰：固定次數多次擲角色骰招式（如快龍「颶風之尾」擲 3 次） -->
+        <div v-else-if="isFixedMultiRoll" class="action-panel">
+          <button
+            id="btn-move-fail"
+            type="button"
+            class="btn fail-btn"
+            @click="emit('fail')"
+          >
+            能量不夠，招式失敗（直接結束回合）
+          </button>
+
+          <div class="orient-section">
+            <div class="orient-title">
+              本招式需擲角色骰 <strong>{{ multiRollInfo.totalRolls }} 次</strong>（每成功一次傷害 +{{ multiRollInfo.bonusPerHit }}），請選擇實際成功次數：
+            </div>
+            <div class="orient-grid">
+              <button
+                v-for="hits in multiCountOptions"
+                :key="hits"
+                type="button"
+                class="orient-btn"
+                :class="{ 'is-stand-bonus': hits > 0 }"
+                @click="handleSelectMultiHits(hits)"
+              >
+                <span class="orient-name">成功 {{ hits }} / {{ multiRollInfo.totalRolls }} 次</span>
+                <span class="orient-effect">
+                  {{ hits === 0 ? `僅基礎傷害 ${move.damage}` : `傷害 +${hits * multiRollInfo.bonusPerHit}（合計 ${move.damage + hits * multiRollInfo.bonusPerHit}）` }}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <button type="button" class="btn btn-secondary reselect-btn" @click="emit('cancel')">
+            重新選擇招式
+          </button>
         </div>
 
         <!-- 一般招式卡三個選項 -->

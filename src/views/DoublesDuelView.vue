@@ -426,11 +426,17 @@ function setSlotEvoSet(slot, val) {
   if (!slot?.fighter?.canEvolve) return
   slot.useEvoSet = val
   if (!val) {
+    const prevLen = slot.baseMoves.length
     const filtered = slot.baseMoves.filter((i) => {
       const mv = slot.fighter.moves[i]
       return mv && !mv.isEvolutionCard
     })
-    slot.baseMoves = filtered.length ? filtered : [0]
+    while (filtered.length < prevLen) {
+      const nextIdx = slot.fighter.moves.findIndex((mv, i) => !mv.isEvolutionCard && !filtered.includes(i))
+      if (nextIdx === -1) break
+      filtered.push(nextIdx)
+    }
+    slot.baseMoves = filtered.length ? filtered.sort((a, b) => a - b) : [0]
   }
   refreshUnitOptimalDice(slot)
   playClick()
@@ -1253,7 +1259,12 @@ function onVirtualRollComplete(result) {
   }
 
   const sp = result.specials || {}
-  const bonusMultiDmg = sp.multiRoll && result.multiHits > 1 ? (result.multiHits - 1) * sp.multiRoll.bonusPerHit : 0
+  const bonusMultiDmg =
+    typeof result.extraMultiBonusDamage === 'number'
+      ? result.extraMultiBonusDamage
+      : sp.multiRoll && result.multiHits > 1
+        ? (result.multiHits - 1) * sp.multiRoll.bonusPerHit
+        : 0
   resolveDoublesAttack({
     unit,
     target,
@@ -1263,7 +1274,7 @@ function onVirtualRollComplete(result) {
     energyBonusDamage: result.energyBonusDamage || 0,
     isCpuRoll: p.isCpu,
     isVirtualRoll: true,
-    multiHits: result.multiHits || 1,
+    multiHits: result.multiHits ?? 0,
   })
 }
 
@@ -1475,6 +1486,8 @@ function handleOrientationSelect(orient) {
     target,
     move,
     orient,
+    bonusMultiDmg: orient.extraMultiBonusDamage || 0,
+    multiHits: typeof orient.multiHits === 'number' ? orient.multiHits : 1,
     isCpuRoll: false,
     isVirtualRoll: false,
   })

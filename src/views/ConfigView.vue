@@ -94,8 +94,14 @@ function setDraftEvoSet(val) {
   if (!d) return
   d.useEvoSet = val
   if (!val) {
+    const prevLen = d.baseMoves.length
     const filtered = d.baseMoves.filter((i) => !d.fighter.moves[i]?.isEvolutionCard)
-    d.baseMoves = filtered.length ? filtered : [0]
+    while (filtered.length < prevLen) {
+      const nextIdx = d.fighter.moves.findIndex((mv, i) => !mv.isEvolutionCard && !filtered.includes(i))
+      if (nextIdx === -1) break
+      filtered.push(nextIdx)
+    }
+    d.baseMoves = filtered.length ? filtered.sort((a, b) => a - b) : [0]
   }
   refreshDraftOptimalDice()
   playClick()

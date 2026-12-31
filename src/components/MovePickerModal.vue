@@ -103,16 +103,32 @@ const nextStageName = computed(() => {
   return ''
 })
 
+const maxStageMoves = computed(() => Math.min(4, stageMoves.value.length))
+const isCurrentIncomplete = computed(() => selectedIndices.value.length < maxStageMoves.value)
+const hasAnyIncomplete = computed(() => {
+  if (!props.fighter) return false
+  if (props.baseMoves.length < Math.min(4, props.fighter.moves.length)) return true
+  if (props.fighter.canEvolve && props.useEvoSet) {
+    if (props.fighter.evolutionLine?.[0] && props.evo1Moves.length < Math.min(4, props.fighter.evolutionLine[0].moves.length)) return true
+    if (props.fighter.evolutionLine?.[1] && props.evo2Moves.length < Math.min(4, props.fighter.evolutionLine[1].moves.length)) return true
+  }
+  return false
+})
+
 function handleToggle(mIdx) {
   if (activeStage.value === 1) emit('toggle-evo1', mIdx)
   else if (activeStage.value === 2) emit('toggle-evo2', mIdx)
   else emit('toggle-base', mIdx)
 }
+
+function handleBackdropClick() {
+  if (!hasAnyIncomplete.value) emit('confirm')
+}
 </script>
 
 <template>
   <transition name="fade-slide">
-    <div v-if="open && fighter" class="modal-backdrop" @click.self="emit('confirm')">
+    <div v-if="open && fighter" class="modal-backdrop" @click.self="handleBackdropClick">
       <div class="modal-card move-picker-modal">
         <!-- 頂部角色資訊與關閉 -->
         <div class="mp-head">
@@ -192,8 +208,13 @@ function handleToggle(mIdx) {
         </div>
 
         <!-- 官方圖鑑式 2:1 招式卡格線 -->
-        <div class="mp-hint">
-          點擊招式卡勾選或取消（目前階段已選 <strong>{{ selectedIndices.length }} / 4</strong> 張）：
+        <div class="mp-hint" :class="{ 'is-warn': isCurrentIncomplete }">
+          <template v-if="isCurrentIncomplete">
+            ⚠️ 目前階段僅選 <strong>{{ selectedIndices.length }} / {{ maxStageMoves }}</strong> 張招式卡！請補滿 {{ maxStageMoves }} 張以免進入對戰少招。
+          </template>
+          <template v-else>
+            點擊招式卡勾選或取消（目前階段已選 <strong>{{ selectedIndices.length }} / {{ maxStageMoves }}</strong> 張）：
+          </template>
         </div>
 
         <div class="mp-grid">
@@ -243,12 +264,13 @@ function handleToggle(mIdx) {
 
         <!-- 底部確認列 -->
         <div class="mp-footer">
-          <span class="mp-summary mono">
-            基礎 {{ baseMoves.length }}/4
+          <span class="mp-summary mono" :class="{ 'is-warn': hasAnyIncomplete }">
+            基礎 {{ baseMoves.length }}/{{ Math.min(4, fighter.moves.length) }}
             <template v-if="fighter.canEvolve && useEvoSet">
               <template v-if="fighter.evolutionLine?.[0]"> · 一階 {{ evo1Moves.length }}/4</template>
               <template v-if="fighter.evolutionLine?.[1]"> · 完全 {{ evo2Moves.length }}/4</template>
             </template>
+            <template v-if="hasAnyIncomplete">（未選滿4招）</template>
           </span>
           <button type="button" class="btn btn-lime" @click="emit('confirm')">
             {{ showEnergyDice ? '✓ 確認招式與能量骰' : '✓ 確認招式並收合' }}
@@ -494,10 +516,22 @@ function handleToggle(mIdx) {
   z-index: 10;
 }
 
+.mp-hint.is-warn {
+  background: #fff3d6;
+  border: 1.5px solid #d98200;
+  color: #7a3e00;
+  padding: 6px 10px;
+  border-radius: 9px;
+}
+
 .mp-summary {
   font-size: 12.5px;
   font-weight: 800;
   color: var(--ink-strong);
+}
+
+.mp-summary.is-warn {
+  color: #b45309;
 }
 
 @media (max-width: 560px) {

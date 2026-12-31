@@ -469,8 +469,14 @@ function setEditingEvo(val) {
   s.useEvoSet = val
   if (!val) {
     const f = fighterOf(s)
+    const prevLen = s.baseMoves.length
     const filtered = s.baseMoves.filter((i) => !f.moves[i]?.isEvolutionCard)
-    s.baseMoves = filtered.length ? filtered : [0]
+    while (filtered.length < prevLen) {
+      const nextIdx = f.moves.findIndex((mv, i) => !mv.isEvolutionCard && !filtered.includes(i))
+      if (nextIdx === -1) break
+      filtered.push(nextIdx)
+    }
+    s.baseMoves = filtered.length ? filtered.sort((a, b) => a - b) : [0]
   }
   playClick()
 }
@@ -583,7 +589,7 @@ function onRollComplete(result) {
         logText = `R${roundNo.value}｜${mySide.value === 'host' ? '房主' : '加入者'} 進化成「${next.name}」（HP+30、能量骰+1）${extraTurn ? '，擲出站立再行動一回合！' : ''}`
       }
     } else {
-      extraTurn = isEvoFailureExtraTurn(result.orient?.key)
+      extraTurn = isEvoFailureExtraTurn(mv, result.orient?.key)
       logText = `R${roundNo.value}｜${mySide.value === 'host' ? '房主' : '加入者'}「進化！」失敗（${result.orient?.label || ''}）${extraTurn ? '，再行動一回合！' : ''}`
     }
   } else if (!result.energySuccess) {
@@ -597,13 +603,17 @@ function onRollComplete(result) {
       atkDisplay?.type,
       defDisplay?.weakness
     )
-    const dmg = Math.max(0, (out.damage || 0) + (result.multiBonusDamage || 0) + (result.energyBonusDamage || 0))
+    const multiExtra =
+      typeof result.extraMultiBonusDamage === 'number'
+        ? result.extraMultiBonusDamage
+        : result.multiBonusDamage || 0
+    const dmg = Math.max(0, (out.damage || 0) + multiExtra + (result.energyBonusDamage || 0))
     const heal = out.heal || 0
     const selfDmg = out.selfDamage || 0
     if (dmg > 0) target.hp = Math.max(0, target.hp - dmg)
     if (heal > 0) actor.hp = Math.min(actor.maxHp, actor.hp + heal)
     if (selfDmg > 0) actor.hp = Math.max(0, actor.hp - selfDmg)
-    logText = `R${roundNo.value}｜${mySide.value === 'host' ? '房主' : '加入者'}「${mv.name}」（${result.orient?.label || ''}）→ ${dmg > 0 ? `造成 ${dmg} 傷${out.bonusLabel ? `(${out.bonusLabel})` : ''}` : '無傷害'}${heal > 0 ? `、回復 ${heal} HP` : ''}${selfDmg > 0 ? `、自傷 ${selfDmg}` : ''}`
+    logText = `R${roundNo.value}｜${mySide.value === 'host' ? '房主' : '加入者'}「${mv.name}」（${result.orient?.label || ''}${result.rollHistory?.length > 1 ? `｜連擲${result.rollHistory.length}次成功${result.multiHits}次` : ''}）→ ${dmg > 0 ? `造成 ${dmg} 傷${out.bonusLabel ? `(${out.bonusLabel})` : ''}` : '無傷害'}${heal > 0 ? `、回復 ${heal} HP` : ''}${selfDmg > 0 ? `、自傷 ${selfDmg}` : ''}`
   }
 
   let winner = ''
