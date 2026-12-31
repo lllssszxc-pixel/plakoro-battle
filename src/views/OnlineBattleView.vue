@@ -197,23 +197,35 @@ watch(modeFormat, () => {
       modeFormat: modeFormat.value,
       draftMode: draftMode.value,
       firstSide: firstSide.value,
+      resetTeams: true,
     })
   }
 })
 
-watch(
-  () => [draftMode.value, firstSide.value],
-  () => {
-    if (mySide.value === 'host' && status.value === 'paired' && matchPhase.value === 'setup') {
-      send({
-        type: 'config',
-        modeFormat: modeFormat.value,
-        draftMode: draftMode.value,
-        firstSide: firstSide.value,
-      })
-    }
+watch(draftMode, () => {
+  if (mySide.value === 'host' && status.value === 'paired' && matchPhase.value === 'setup') {
+    resetSetupTeams()
+    send({
+      type: 'config',
+      modeFormat: modeFormat.value,
+      draftMode: draftMode.value,
+      firstSide: firstSide.value,
+      resetTeams: true,
+    })
   }
-)
+})
+
+watch(firstSide, () => {
+  if (mySide.value === 'host' && status.value === 'paired' && matchPhase.value === 'setup') {
+    send({
+      type: 'config',
+      modeFormat: modeFormat.value,
+      draftMode: draftMode.value,
+      firstSide: firstSide.value,
+      resetTeams: false,
+    })
+  }
+})
 
 watch(status, (st) => {
   if (st === 'paired') {
@@ -225,6 +237,7 @@ watch(status, (st) => {
         modeFormat: modeFormat.value,
         draftMode: draftMode.value,
         firstSide: firstSide.value,
+        resetTeams: true,
       })
     }
   }
@@ -246,16 +259,20 @@ function maybeStartBattle() {
 onMessage((msg) => {
   if (!msg || !msg.type) return
   if (msg.type === 'config') {
+    const needsReset = msg.resetTeams || modeFormat.value !== msg.modeFormat || draftMode.value !== msg.draftMode
     modeFormat.value = msg.modeFormat
     draftMode.value = msg.draftMode
     firstSide.value = msg.firstSide
-    resetSetupTeams()
+    if (needsReset) resetSetupTeams()
   } else if (msg.type === 'roster6') {
-    oppRoster6.value = msg.ids || []
+    oppRoster6.value = Array.isArray(msg.ids) ? [...msg.ids] : []
     showToast('對手已完成 6 隻陣容選擇！')
   } else if (msg.type === 'ready') {
     oppTeam.value = (msg.team || []).map((s) => ({
       ...s,
+      baseMoves: Array.isArray(s.baseMoves) ? [...s.baseMoves] : [],
+      evo1Moves: Array.isArray(s.evo1Moves) ? [...s.evo1Moves] : [],
+      evo2Moves: Array.isArray(s.evo2Moves) ? [...s.evo2Moves] : [],
       energyDice: cloneDiceList(s.energyDice || []),
     }))
     oppReady.value = true
@@ -486,13 +503,21 @@ function toggleReady() {
   }
   myReady.value = !myReady.value
   if (myReady.value) {
-    send({
+    const ok = send({
       type: 'ready',
       team: myTeam.value.map((s) => ({
         ...s,
+        baseMoves: Array.isArray(s.baseMoves) ? [...s.baseMoves] : [],
+        evo1Moves: Array.isArray(s.evo1Moves) ? [...s.evo1Moves] : [],
+        evo2Moves: Array.isArray(s.evo2Moves) ? [...s.evo2Moves] : [],
         energyDice: cloneDiceList(s.energyDice || []),
       })),
     })
+    if (!ok) {
+      myReady.value = false
+      showToast('傳送準備狀態失敗，請確認連線後再試')
+      return
+    }
     maybeStartBattle()
   } else {
     send({ type: 'unready' })
@@ -599,7 +624,7 @@ function onRollComplete(result) {
   const nextTurnSide = extraTurn ? mySide.value : oppSide.value
   const nextRound = extraTurn ? roundNo.value : roundNo.value + (mySide.value !== firstSide.value ? 1 : 0)
 
-  send({
+  const sent = send({
     type: 'turn-result',
     actorSlotIdx: actorIdx,
     targetSlotIdx: targetIdx,
@@ -619,6 +644,9 @@ function onRollComplete(result) {
     extraTurn,
     winner,
   })
+  if (!sent) {
+    showToast('回合結果同步失敗，請確認連線狀態')
+  }
 
   if (winner) {
     winnerSide.value = winner
@@ -870,11 +898,12 @@ function sendRematch() {
                 :key="mv.code || mv.name"
                 type="button"
                 class="mv-btn"
-                :disabled="!isMyTurn || matchPhase !== 'battle' || (myActive.lastUsedMove && getMoveCooldownKey(mv) === myActive.lastUsedMove)"
+                :disabled="!isMyTurn || matchPhase !== 'battle' || Boolean(myActive.lastUsedMove && getMoveCooldownKey(mv) === myActive.lastUsedMove)"
                 @click="onTapMove(mv)"
               >
                 <span>{{ mv.isEvolutionCard ? `✨ ${mv.name}` : mv.name }}</span>
-                <em class="mono">{{ mv.isEvolutionCard ? '4/6進化' : mv.damage }}</em>
+                <em v-if="myActive.lastUsedMove && getMoveCooldownKey(mv) === myActive.lastUsedMove" class="mono">冷卻中</em>
+                <em v-else class="mono">{{ mv.isEvolutionCard ? '4/6進化' : mv.damage }}</em>
               </button>
             </div>
           </div>

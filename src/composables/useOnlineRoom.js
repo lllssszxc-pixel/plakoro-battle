@@ -98,14 +98,35 @@ export function useOnlineRoom() {
     msgHandler = cb
   }
 
+  function serializePayload(payload) {
+    try {
+      return JSON.parse(JSON.stringify(payload))
+    } catch (err) {
+      console.error('[useOnlineRoom] payload serialize error:', err, payload)
+      return null
+    }
+  }
+
   function send(payload) {
+    const safe = serializePayload(payload)
+    if (safe === null) return false
     if (transportKind.value === 'webrtc' && conn && conn.open) {
-      conn.send(payload)
-      return true
+      try {
+        conn.send(safe)
+        return true
+      } catch (err) {
+        console.error('[useOnlineRoom] webrtc send error:', err)
+        return false
+      }
     }
     if (transportKind.value === 'local' && bc) {
-      bc.postMessage({ from: role.value, payload })
-      return true
+      try {
+        bc.postMessage({ from: role.value, payload: safe })
+        return true
+      } catch (err) {
+        console.error('[useOnlineRoom] local bc send error:', err)
+        return false
+      }
     }
     return false
   }

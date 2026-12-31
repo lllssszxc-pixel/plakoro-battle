@@ -87,9 +87,15 @@ function onDraftRosterComplete(payload) {
   draftPresetsA.value = payload.presetsA || {}
   draftPresetsB.value = payload.presetsB || {}
   draftDone.value = true
-  secretSide.value = 'A'
-  secretRevealed.value = true
-  showToast('雙方 6 隻陣容已確定！暗選時可查看對方陣容並從自己的 6 隻挑選')
+  if (isCpu.value) {
+    secretSide.value = 'A'
+    secretRevealed.value = true
+    showToast('雙方 6 隻陣容已確定！暗選時可查看對方陣容並從自己的 6 隻挑選')
+  } else {
+    secretSide.value = 'B'
+    secretRevealed.value = true
+    showToast(`雙方 6 隻陣容已確定！請 ${labelB.value} 先暗選 4 隻，完成後再交給 ${labelA.value}`)
+  }
 }
 const allowSwitch = ref(false) // Req 3: 預設不可替換
 const switchRule = ref('charDie') // 'charDie' | 'reduceEnergy'
@@ -508,6 +514,22 @@ function confirmSecretSide() {
       if (s) s.movesCollapsed = true
     })
     assignRandomCpuTeam()
+    startBattle()
+    return
+  }
+  if (draftMode.value === 'roster') {
+    if (secretSide.value === 'B') {
+      ;[...slotsB.value, ...benchB.value].forEach((s) => {
+        if (s) s.movesCollapsed = true
+      })
+      secretSide.value = 'A'
+      secretRevealed.value = false
+      showToast(`${labelB.value} 已完成暗選！請交給 ${labelA.value}`)
+      return
+    }
+    ;[...slotsA.value, ...benchA.value].forEach((s) => {
+      if (s) s.movesCollapsed = true
+    })
     startBattle()
     return
   }
@@ -1498,7 +1520,7 @@ function resetSecret() {
   benchB.value = [null, null]
   pickerTarget.value = null
   movePickerTarget.value = null
-  secretSide.value = 'A'
+  secretSide.value = draftMode.value === 'roster' && !isCpu.value ? 'B' : 'A'
   secretRevealed.value = true
   zoomedMove.value = null
   sealPrompt.value = null
@@ -1589,8 +1611,12 @@ function resetSecret() {
         </div>
 
         <div v-if="!isCpu && !secretRevealed" class="secret-cover">
-          <p><strong>{{ labelA }} 已完成 4 隻暗選！</strong>請交給 <strong>{{ labelB }}</strong> 後點擊顯示。</p>
-          <button type="button" class="btn btn-lime" @click="secretRevealed = true">我是 {{ labelB }}，開始暗選</button>
+          <p>
+            <strong>{{ secretSide === 'B' ? labelA : labelB }} 已完成 4 隻暗選！</strong>請交給 <strong>{{ secretSide === 'A' ? labelA : labelB }}</strong> 後點擊顯示。
+          </p>
+          <button type="button" class="btn btn-lime" @click="secretRevealed = true">
+            我是 {{ secretSide === 'A' ? labelA : labelB }}，開始暗選
+          </button>
         </div>
 
         <template v-else>
@@ -1705,7 +1731,17 @@ function resetSecret() {
 
           <div class="secret-footer">
             <button type="button" class="btn btn-lime" @click="confirmSecretSide">
-              {{ isCpu ? '確認 4 隻並開始對戰！' : secretSide === 'A' ? `確認暗選，交給 ${labelB} →` : '雙方完成暗選，同時翻開開打！' }}
+              {{
+                isCpu
+                  ? '確認 4 隻並開始對戰！'
+                  : draftMode === 'roster'
+                    ? secretSide === 'B'
+                      ? `確認暗選，交給 ${labelA} →`
+                      : '雙方完成暗選，同時翻開開打！'
+                    : secretSide === 'A'
+                      ? `確認暗選，交給 ${labelB} →`
+                      : '雙方完成暗選，同時翻開開打！'
+              }}
             </button>
           </div>
         </template>

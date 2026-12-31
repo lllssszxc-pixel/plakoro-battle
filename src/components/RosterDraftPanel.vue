@@ -178,7 +178,11 @@ function confirmRoster() {
           <div class="cc-emoji" aria-hidden="true">📋</div>
           <h3>陣容選擇</h3>
           <p>
-            {{ labelA }} 先選 6 隻並隱藏 → {{ isCpu ? 'CPU 自動選 6 隻' : `${labelB} 選 6 隻` }} → 進入暗選時可看見對方 6 隻陣容，且只能從自己的 6 隻中選擇。
+            {{
+              isCpu
+                ? `${labelA} 先選 6 隻並隱藏 → CPU 自動選 6 隻 → 進入暗選時可看見對方 6 隻陣容，且只能從自己的 6 隻中選擇。`
+                : `${labelA} 先選 6 隻並隱藏 → ${labelB} 選 6 隻 → ${labelB} 先暗選 → 隱藏後再交由 ${labelA} 暗選（A→B→B→A）。`
+            }}
           </p>
         </button>
       </div>
@@ -285,7 +289,7 @@ function confirmRoster() {
               ? isCpu
                 ? '✓ 確認 6 隻陣容並進入暗選'
                 : `✓ 隱藏陣容，交給 ${labelB} 選 6 隻 →`
-              : '✓ 雙方陣容完成，進入暗選！'
+              : `✓ 雙方陣容完成，由 ${labelB} 先暗選！`
           }}
         </button>
       </div>
