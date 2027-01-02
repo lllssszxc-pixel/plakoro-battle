@@ -24,7 +24,7 @@ const emit = defineEmits(['choose'])
           <span class="pill pill-dark">{{ moveName }}</span>
         </header>
         <p class="etm-sub">
-          已開啟<strong>可攻擊隊友</strong>規則！以下效果可選擇施放於自己或轉移給隊友：
+          已開啟<strong>與隊友共享效果/可攻擊隊友</strong>規則！以下效果可選擇施放於自己或轉移給隊友：
         </p>
         <div class="etm-eff-box">{{ effectSummary }}</div>
 

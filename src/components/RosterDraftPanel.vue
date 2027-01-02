@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { FIGHTERS } from '../data/fighters'
+import { KANTO_LEADERS } from '../data/kantoLeaders'
+import { findAnyFighterById } from '../utils/crossGen'
 import { useLoadoutStore, clonePresetSnapshot } from '../composables/useLoadoutStore'
 import { useI18n } from '../i18n'
 import { useSound } from '../composables/useSound'
@@ -11,6 +13,7 @@ const props = defineProps({
   labelA: { type: String, default: '玩家 A' },
   labelB: { type: String, default: '玩家 B' },
   isCpu: { type: Boolean, default: false },
+  crossGen: { type: Boolean, default: false },
   modeName: { type: String, default: '' },
 })
 
@@ -22,13 +25,23 @@ const { teams, presetsForFighter } = useLoadoutStore()
 
 const SELECTABLE = FIGHTERS.filter((f) => f.series !== 'evolution')
 
-const step = ref('choose') // 'choose' | 'pickA' | 'handoff' | 'pickB'
+const step = ref('choose') // 'choose' | 'pickLeader' | 'pickA' | 'handoff' | 'pickB'
+const selectedLeader = ref(null)
 const rosterA = ref([])
 const rosterB = ref([])
 const presetsMapA = ref({}) // { [fighterId]: clonedPresetSnapshot }
 const presetsMapB = ref({})
 const selectedTeamIdA = ref('')
 const selectedTeamIdB = ref('')
+
+const GYM_LEADERS = KANTO_LEADERS.filter((l) => l.group === 'gym')
+const ELITE_FOUR = KANTO_LEADERS.filter((l) => l.group === 'elite4')
+
+function selectKantoLeader(leader) {
+  selectedLeader.value = leader
+  playClick()
+  step.value = 'pickA'
+}
 
 const currentList = computed({
   get: () => (step.value === 'pickB' ? rosterB.value : rosterA.value),
@@ -133,6 +146,18 @@ function confirmRoster() {
   if (currentList.value.length !== 6) return
   playClick()
   if (step.value === 'pickA') {
+    if (props.crossGen && selectedLeader.value) {
+      emit('roster-complete', {
+        rosterA: rosterA.value.map((f) => f.id),
+        rosterB: [...selectedLeader.value.roster],
+        presetsA: cloneMap(presetsMapA.value),
+        presetsB: {},
+        leaderId: selectedLeader.value.id,
+        leaderName: selectedLeader.value.name,
+        leaderTitle: selectedLeader.value.title,
+      })
+      return
+    }
     if (props.isCpu) {
       const cpuPool = [...SELECTABLE].sort(() => Math.random() - 0.5).slice(0, 6)
       emit('roster-complete', {
@@ -157,12 +182,18 @@ function confirmRoster() {
 
 <template>
   <section class="panel draft-panel">
-    <!-- 選擇：自由選擇 vs 陣容選擇 -->
+    <!-- 選擇：自由選擇 vs 陣容選擇 / 與館主/四天王對戰 -->
     <template v-if="step === 'choose'">
       <div class="draft-head">
         <span class="pill pill-dark">{{ modeName || '對戰前準備' }}</span>
-        <h2>選擇選角方式</h2>
-        <p>決定要在全部寶可夢中自由暗選，還是先雙方各自挑選 6 隻陣容公開後再暗選。</p>
+        <h2>{{ crossGen ? '選擇挑戰方式' : '選擇選角方式' }}</h2>
+        <p>
+          {{
+            crossGen
+              ? '使用新版寶可夢（伊布可進化為水／雷／火伊布！）自由挑戰舊版 Plakoro，或選擇初代館主／四天王！'
+              : '決定要在全部寶可夢中自由暗選，還是先雙方各自挑選 6 隻陣容公開後再暗選。'
+          }}
+        </p>
       </div>
 
       <div class="draft-choice-grid">
@@ -170,20 +201,103 @@ function confirmRoster() {
           <span class="pill pill-lime">快速開打</span>
           <div class="cc-emoji" aria-hidden="true">🎯</div>
           <h3>自由選擇</h3>
-          <p>直接進入原本的暗選模式，雙方可從全部 23 隻基礎寶可夢中自由挑選。</p>
+          <p>
+            {{
+              crossGen
+                ? '玩家從全部新版基礎寶可夢自由挑選，NPC 則隨機派出舊版 Plakoro 寶可夢應戰！'
+                : '直接進入原本的暗選模式，雙方可從全部 23 隻基礎寶可夢中自由挑選。'
+            }}
+          </p>
         </button>
 
-        <button id="btn-pick-roster" type="button" class="choice-card is-roster" @click="playClick(); step = 'pickA'">
-          <span class="pill pill-dark">陣容對決</span>
-          <div class="cc-emoji" aria-hidden="true">📋</div>
-          <h3>陣容選擇</h3>
-          <p>
+        <button
+          id="btn-pick-roster"
+          type="button"
+          class="choice-card is-roster"
+          @click="playClick(); step = crossGen ? 'pickLeader' : 'pickA'"
+        >
+          <span class="pill pill-dark">{{ crossGen ? '初代關都聯盟' : '陣容對決' }}</span>
+          <div class="cc-emoji" aria-hidden="true">{{ crossGen ? '🏆' : '📋' }}</div>
+          <h3>{{ crossGen ? '與館主/四天王對戰' : '陣容選擇' }}</h3>
+          <p v-if="crossGen">
+            挑戰初代 8 位道館館主與 4 位四天王！全數 36 隻舊版寶可夢依屬性與原作特色編入陣容。
+          </p>
+          <p v-else>
             {{
               isCpu
                 ? `${labelA} 先選 6 隻並隱藏 → CPU 自動選 6 隻 → 進入暗選時可看見對方 6 隻陣容，且只能從自己的 6 隻中選擇。`
                 : `${labelA} 先選 6 隻並隱藏 → ${labelB} 選 6 隻 → ${labelB} 先暗選 → 隱藏後再交由 ${labelA} 暗選（A→B→B→A）。`
             }}
           </p>
+        </button>
+      </div>
+    </template>
+
+    <!-- 跨世代：選擇初代 8 位館主 / 四天王 -->
+    <template v-else-if="step === 'pickLeader'">
+      <div class="pick-head">
+        <div>
+          <span class="pill pill-dark">與館主/四天王對戰</span>
+          <h2>選擇要挑戰的道館館主或四天王</h2>
+        </div>
+        <button type="button" class="btn btn-secondary" @click="step = 'choose'">← 返回</button>
+      </div>
+
+      <h3 class="leader-group-title">🏟️ 關都 8 位道館館主</h3>
+      <div class="leader-grid">
+        <button
+          v-for="ld in GYM_LEADERS"
+          :id="`btn-leader-${ld.id}`"
+          :key="ld.id"
+          type="button"
+          class="leader-card"
+          :style="{ background: ld.accent }"
+          @click="selectKantoLeader(ld)"
+        >
+          <div class="ld-top">
+            <span class="ld-emoji">{{ ld.badgeEmoji }}</span>
+            <div>
+              <strong>{{ ld.name }}</strong>
+              <small>{{ ld.title }} · {{ ld.specialty }}</small>
+            </div>
+          </div>
+          <p class="ld-quote">「{{ ld.quote }}」</p>
+          <div class="ld-roster">
+            <div v-for="id in ld.roster" :key="id" class="ld-mon" :class="{ legacy: id.startsWith('legacy-') }">
+              <span v-if="id.startsWith('legacy-')" class="ld-tag">舊</span>
+              <FighterFigure v-if="findAnyFighterById(id)" :fighter="findAnyFighterById(id)" :size="30" />
+              <span>{{ findAnyFighterById(id)?.name?.['zh-TW'] || id }}</span>
+            </div>
+          </div>
+        </button>
+      </div>
+
+      <h3 class="leader-group-title">👑 關都四天王</h3>
+      <div class="leader-grid">
+        <button
+          v-for="ld in ELITE_FOUR"
+          :id="`btn-leader-${ld.id}`"
+          :key="ld.id"
+          type="button"
+          class="leader-card"
+          :style="{ background: ld.accent }"
+          @click="selectKantoLeader(ld)"
+        >
+          <div class="ld-top">
+            <span class="ld-emoji">{{ ld.badgeEmoji }}</span>
+            <div>
+              <strong>{{ ld.name }}</strong>
+              <small>{{ ld.title }} · {{ ld.specialty }}</small>
+            </div>
+          </div>
+          <p class="ld-quote">「{{ ld.quote }}」</p>
+          <div class="ld-roster">
+            <div v-for="id in ld.roster" :key="id" class="ld-mon" :class="{ legacy: id.startsWith('legacy-') }">
+              <span v-if="id.startsWith('legacy-')" class="ld-tag">舊</span>
+              <FighterFigure v-if="findAnyFighterById(id)" :fighter="findAnyFighterById(id)" :size="30" />
+              <span>{{ findAnyFighterById(id)?.name?.['zh-TW'] || id }}</span>
+            </div>
+          </div>
         </button>
       </div>
     </template>
@@ -204,12 +318,14 @@ function confirmRoster() {
     <template v-else>
       <div class="pick-head">
         <div>
-          <span class="pill pill-dark">陣容選擇 · {{ currentLabel }}</span>
+          <span class="pill pill-dark">
+            {{ crossGen && selectedLeader ? `挑戰：${selectedLeader.name}（${selectedLeader.title}）` : `陣容選擇 · ${currentLabel}` }}
+          </span>
           <h2>請選擇 6 隻寶可夢（{{ currentList.length }} / 6）</h2>
         </div>
         <div class="pick-head-btns">
           <button type="button" class="btn btn-secondary" @click="randomFillSix">隨機選 6 隻</button>
-          <button type="button" class="btn btn-secondary" @click="step = 'choose'">← 返回</button>
+          <button type="button" class="btn btn-secondary" @click="step = crossGen ? 'pickLeader' : 'choose'">← 返回</button>
         </div>
       </div>
 
@@ -520,6 +636,99 @@ function confirmRoster() {
 .draft-footer .btn {
   min-width: 220px;
 }
+.leader-group-title {
+  margin: 8px 0 2px;
+  font-size: 16px;
+  font-weight: 900;
+  color: var(--ink-strong);
+}
+.leader-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.leader-card {
+  border: 2px solid rgba(31, 31, 29, 0.16);
+  border-radius: 16px;
+  padding: 12px;
+  text-align: left;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+.leader-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--ink-strong);
+  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.14);
+}
+.ld-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ld-emoji {
+  font-size: 28px;
+  line-height: 1;
+}
+.ld-top strong {
+  display: block;
+  font-size: 17px;
+  font-weight: 900;
+  color: var(--ink-strong);
+}
+.ld-top small {
+  display: block;
+  font-size: 11px;
+  font-weight: 700;
+  color: #3f444a;
+}
+.ld-quote {
+  margin: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #2f3338;
+  font-style: italic;
+}
+.ld-roster {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 4px;
+}
+.ld-mon {
+  position: relative;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.85);
+  border: 1px solid rgba(31, 31, 29, 0.12);
+  padding: 3px 2px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 800;
+  gap: 2px;
+}
+.ld-mon.legacy {
+  border-color: #d4891c;
+  background: rgba(255, 248, 224, 0.96);
+}
+.ld-tag {
+  position: absolute;
+  top: 1px;
+  left: 2px;
+  font-size: 8px;
+  font-weight: 900;
+  padding: 0 2px;
+  border-radius: 3px;
+  background: #8a4b00;
+  color: #fff;
+}
+@media (max-width: 720px) {
+  .leader-grid {
+    grid-template-columns: 1fr;
+  }
+}
 @media (max-width: 560px) {
   .draft-choice-grid {
     grid-template-columns: 1fr;
@@ -528,6 +737,9 @@ function confirmRoster() {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .roster-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .ld-roster {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }

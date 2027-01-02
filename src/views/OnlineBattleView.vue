@@ -554,6 +554,10 @@ function onConfirmVirtualMove() {
   const mv = zoomedMove.value
   zoomedMove.value = null
   if (!mv || !myActive.value) return
+  if (mv.isEvolutionCard) {
+    virtualRollPrompt.value = { move: mv, diceToRoll: [] }
+    return
+  }
   const need = myEnergyCount()
   const pool = cloneDiceList(myActive.value.energyDice || [])
   const diceToRoll = pool.slice(0, Math.min(need, pool.length))

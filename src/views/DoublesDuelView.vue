@@ -32,13 +32,21 @@ import SwitchCharRollModal from '../components/SwitchCharRollModal.vue'
 import SelfEffectTargetModal from '../components/SelfEffectTargetModal.vue'
 import RosterDraftPanel from '../components/RosterDraftPanel.vue'
 import RosterPreviewStrip from '../components/RosterPreviewStrip.vue'
+import EeveeBranchModal from '../components/EeveeBranchModal.vue'
 import { useLoadoutStore, clonePresetSnapshot } from '../composables/useLoadoutStore'
+import {
+  decoratePlayerFighterForCrossGen,
+  getBranchDisplayFighter,
+  getCrossGenNpcPool,
+  pickNpcMoveIndices,
+} from '../utils/crossGen'
 
 const SELECTABLE_FIGHTERS = FIGHTERS.filter((f) => f.series !== 'evolution')
 
 const props = defineProps({
   diceMode: { type: String, default: 'physical' }, // 'physical' | 'virtual'
   opponentMode: { type: String, default: 'pvp' }, // 'pvp' | 'cpu'
+  crossGen: { type: Boolean, default: false },
 })
 
 const { t, pickText } = useI18n()
@@ -46,11 +54,19 @@ const { currentView, navigate, parentHubFor } = useNavigation()
 const { showToast } = useStore()
 const { playClick, playRoll, playEvolve } = useSound()
 
-const isVirtual = computed(() => props.diceMode === 'virtual')
-const isCpu = computed(() => isVirtual.value && props.opponentMode === 'cpu')
+const isCrossGen = computed(() => Boolean(props.crossGen))
+const isVirtual = computed(() => props.diceMode === 'virtual' || isCrossGen.value)
+const isCpu = computed(() => isCrossGen.value || (isVirtual.value && props.opponentMode === 'cpu'))
+const npcLeaderName = ref('')
+const npcLeaderTitle = ref('')
+const eeveeBranchPrompt = ref(null) // { unit, branches, afterPick }
 const labelA = computed(() => (isCpu.value ? '玩家' : t('trainerA')))
-const labelB = computed(() => (isCpu.value ? 'CPU' : t('trainerB')))
+const labelB = computed(() => {
+  if (isCrossGen.value) return npcLeaderName.value ? npcLeaderName.value : '舊版 NPC'
+  return isCpu.value ? 'CPU' : t('trainerB')
+})
 const modeHeaderTitle = computed(() => {
+  if (isCrossGen.value) return `跨世代對戰！ · ${t('formatDoubles')}`
   if (!isVirtual.value) return `${t('modeDuel')} · ${t('formatDoubles')}`
   return `虛擬骰 (${isCpu.value ? 'CPU' : '朋友'}) · ${t('formatDoubles')}`
 })
@@ -78,6 +94,8 @@ function onDraftFree() {
   rosterPoolB.value = []
   draftPresetsA.value = {}
   draftPresetsB.value = {}
+  npcLeaderName.value = ''
+  npcLeaderTitle.value = ''
   draftDone.value = true
 }
 function onDraftRosterComplete(payload) {
@@ -86,11 +104,17 @@ function onDraftRosterComplete(payload) {
   rosterPoolB.value = payload.rosterB
   draftPresetsA.value = payload.presetsA || {}
   draftPresetsB.value = payload.presetsB || {}
+  npcLeaderName.value = payload.leaderName || ''
+  npcLeaderTitle.value = payload.leaderTitle || ''
   draftDone.value = true
   if (isCpu.value) {
     secretSide.value = 'A'
     secretRevealed.value = true
-    showToast('雙方 6 隻陣容已確定！暗選時可查看對方陣容並從自己的 6 隻挑選')
+    showToast(
+      isCrossGen.value && payload.leaderName
+        ? `已選擇挑戰「${payload.leaderName}」！請從你的 6 隻陣容選出 4 隻出戰`
+        : '雙方 6 隻陣容已確定！暗選時可查看對方陣容並從自己的 6 隻挑選'
+    )
   } else {
     secretSide.value = 'B'
     secretRevealed.value = true
@@ -145,11 +169,16 @@ function makeCharSlot(fighter, autoCollapse = false) {
 
 function unitDisplay(unit) {
   if (!unit) return null
-  return getDisplayFighter(unit.fighter, unit.evoStage || 0)
+  return (
+    getBranchDisplayFighter(unit.fighter, unit.evoStage || 0, unit.evoBranchId || '') ||
+    getDisplayFighter(unit.fighter, unit.evoStage || 0)
+  )
 }
 
 function unitMovesByStage(unit, stage) {
   if (!unit) return []
+  const branchDisp = getBranchDisplayFighter(unit.fighter, stage, unit.evoBranchId || '')
+  if (branchDisp) return branchDisp.moves.slice(0, 4)
   if (stage === 1 && unit.fighter.evolutionLine?.[0]) {
     const mvs = unit.fighter.evolutionLine[0].moves
     return unit.evo1Moves.map((i) => mvs[i]).filter(Boolean)
@@ -495,19 +524,33 @@ function randomFillCurrent() {
     ? SELECTABLE_FIGHTERS.filter((f) => allowed.includes(f.id))
     : SELECTABLE_FIGHTERS
   const pool = [...src].sort(() => Math.random() - 0.5)
-  activeSlotsRef().value = [makeCharSlot(pool[0], true), makeCharSlot(pool[1], true)]
-  activeBenchRef().value = [makeCharSlot(pool[2], true), makeCharSlot(pool[3], true)]
+  const make = (f) => makeCharSlot(isCrossGen.value ? decoratePlayerFighterForCrossGen(f) : f, true)
+  activeSlotsRef().value = [make(pool[0]), make(pool[1])]
+  activeBenchRef().value = [make(pool[2]), make(pool[3])]
   playClick()
   showToast(`已為 ${secretSide.value === 'A' ? labelA.value : labelB.value} 隨機選出 4 隻寶可夢（先發 2 + 備戰 2）`)
 }
 
 function assignRandomCpuTeam() {
-  const src = draftMode.value === 'roster' && rosterPoolB.value.length
-    ? SELECTABLE_FIGHTERS.filter((f) => rosterPoolB.value.includes(f.id))
-    : SELECTABLE_FIGHTERS
+  const src = isCrossGen.value
+    ? getCrossGenNpcPool(draftMode.value, rosterPoolB.value)
+    : draftMode.value === 'roster' && rosterPoolB.value.length
+      ? SELECTABLE_FIGHTERS.filter((f) => rosterPoolB.value.includes(f.id))
+      : SELECTABLE_FIGHTERS
   const pool = [...src].sort(() => Math.random() - 0.5)
-  slotsB.value = [makeCharSlot(pool[0], true), makeCharSlot(pool[1], true)]
-  benchB.value = [makeCharSlot(pool[2], true), makeCharSlot(pool[3], true)]
+  const makeNpc = (f) => {
+    const s = makeCharSlot(f, true)
+    if (isCrossGen.value) {
+      s.baseMoves = pickNpcMoveIndices(f)
+      s.useEvoSet = Boolean(f.canEvolve)
+      s.evo1Moves = f.evolutionLine?.[0] ? pickNpcMoveIndices(f.evolutionLine[0]) : []
+      s.evo2Moves = f.evolutionLine?.[1] ? pickNpcMoveIndices(f.evolutionLine[1]) : []
+      s.energyDice = createOptimalDiceSet(f, unitMovesByStage(s, 0), 3)
+    }
+    return s
+  }
+  slotsB.value = [makeNpc(pool[0]), makeNpc(pool[1])]
+  benchB.value = [makeNpc(pool[2]), makeNpc(pool[3])]
 }
 
 function confirmSecretSide() {
@@ -748,12 +791,14 @@ function onSwitchRollComplete(orient) {
 }
 
 function initUnitForBattle(s, owner, num) {
+  const initHp = isCrossGen.value ? (s.fighter?.hp || STANDARD_HP) : STANDARD_HP
   s.owner = owner
   s.actionNum = num
-  s.hp = STANDARD_HP
-  s.maxHp = STANDARD_HP
+  s.hp = initHp
+  s.maxHp = initHp
   s.ko = false
   s.evoStage = 0
+  s.evoBranchId = ''
   s.lastUsedMove = ''
   s.sealedMove = ''
   s.turnsTaken = 0
@@ -796,7 +841,7 @@ function startBattle() {
   history.value = []
   winnerText.value = ''
   logs.value = [
-    `雙打開打（每人 4 隻：先發 2 + 備戰 2）！${firstPlayer.value === 'A' ? labelA.value : labelB.value} 先攻（1・3號）。首回合 1・2・3號 為 2 顆能量骰，只有 4號 滿骰 3 顆！${isVirtual.value && borrowTeammateDice.value ? '（已開啟借用隊友骰子）' : ''}${friendlyFire.value ? '（已開啟可攻擊隊友）' : ''}`,
+    `雙打開打（每人 4 隻：先發 2 + 備戰 2）！${firstPlayer.value === 'A' ? labelA.value : labelB.value} 先攻（1・3號）。首回合 1・2・3號 為 2 顆能量骰，只有 4號 滿骰 3 顆！${isVirtual.value && borrowTeammateDice.value ? '（已開啟借用隊友骰子）' : ''}${friendlyFire.value ? '（已開啟與隊友共享效果/可攻擊隊友）' : ''}`,
   ]
   phase.value = 'battle'
   maybeScheduleCpuTurn()
@@ -873,6 +918,11 @@ function handleVirtualMoveConfirm() {
   zoomedMove.value = null
   if (!info) return
   const { unit, move } = info
+  // 進化！招式只需擲角色骰與進化骰，完全免選能量骰（即使開啟借用隊友骰子也跳過）
+  if (move.isEvolutionCard) {
+    launchVirtualRoll(unit, move, [])
+    return
+  }
   const ownPool = [...(unit.energyDice || []), ...(unit.bonusDice || [])]
   const cap = diceCountFor(unit)
 
@@ -911,7 +961,7 @@ function handleVirtualMoveConfirm() {
 
   const needCount = Math.min(ownPool.length, cap)
   // Req 12: 未勾借用但受減骰影響時，先讓玩家選要丟哪幾顆
-  if (!move.isEvolutionCard && needCount > 0 && needCount < ownPool.length) {
+  if (needCount > 0 && needCount < ownPool.length) {
     selectDicePrompt.value = {
       unit,
       move,
@@ -1192,15 +1242,14 @@ function onVirtualRollComplete(result) {
 
   if (move.isEvolutionCard) {
     if (result.evoSuccess) {
-      const nextEv = getNextStageInfo(unit.fighter, unit.evoStage || 0)
-      const nextName = getNextStageName(unit.fighter, unit.evoStage || 0, pickText)
-      if (nextEv) {
+      const extraTurn = result.orient?.key === 'stand'
+      const finishEvoWith = (nextEv, nextName, branchId = '') => {
         unit.evoStage = (unit.evoStage || 0) + 1
+        if (branchId) unit.evoBranchId = branchId
         unit.maxHp = nextEv.maxHp
         unit.hp = Math.min(nextEv.maxHp, unit.hp + 30)
         unit.sealedMove = ''
         playEvolve()
-        const extraTurn = result.orient?.key === 'stand'
         const afterEvo = () => {
           if (extraTurn) {
             unit.turnsTaken += 1
@@ -1235,6 +1284,19 @@ function onVirtualRollComplete(result) {
             after: afterEvo,
           }
         }
+      }
+      if (unit.fighter?.isEeveeBranch && (unit.evoStage || 0) === 0 && unit.fighter.evolutionBranches?.length && !p.isCpu) {
+        eeveeBranchPrompt.value = {
+          branches: unit.fighter.evolutionBranches,
+          actorLabel: `${unit.actionNum}號 ${labelA.value}`,
+          afterPick: (branch) => finishEvoWith(branch, branch.name, branch.id),
+        }
+        return
+      }
+      const nextEv = getNextStageInfo(unit.fighter, unit.evoStage || 0)
+      const nextName = getNextStageName(unit.fighter, unit.evoStage || 0, pickText)
+      if (nextEv) {
+        finishEvoWith(nextEv, nextName)
         return
       }
     }
@@ -1570,6 +1632,7 @@ function resetSecret() {
         :label-a="labelA"
         :label-b="labelB"
         :is-cpu="isCpu"
+        :cross-gen="isCrossGen"
         :mode-name="modeHeaderTitle"
         @free="onDraftFree"
         @roster-complete="onDraftRosterComplete"
@@ -1598,10 +1661,10 @@ function resetSecret() {
             <input v-model="borrowTeammateDice" type="checkbox" />
             <span>借用隊友骰子</span>
           </label>
-          <!-- Req 4: 實體骰與虛擬骰雙打皆顯示 -->
+          <!-- Req 4: 實體骰與虛擬骰雙打皆於戰前設定 -->
           <label class="borrow-pill ff-pill">
             <input v-model="friendlyFire" type="checkbox" />
-            <span>可攻擊隊友</span>
+            <span>與隊友共享效果/可攻擊隊友</span>
           </label>
         </div>
         <button type="button" class="btn btn-secondary" @click="randomFillCurrent">隨機選出 4 隻</button>
@@ -1884,14 +1947,8 @@ function resetSecret() {
             </span>
           </div>
           <div class="mid-btns">
-            <label v-if="isVirtual" class="borrow-pill compact">
-              <input v-model="borrowTeammateDice" type="checkbox" />
-              <span>借用隊友骰子</span>
-            </label>
-            <label class="borrow-pill compact ff-pill">
-              <input v-model="friendlyFire" type="checkbox" />
-              <span>可攻擊隊友</span>
-            </label>
+            <span v-if="isVirtual && borrowTeammateDice" class="pill pill-soft locked-rule-pill">🎲 借用隊友骰子</span>
+            <span v-if="friendlyFire" class="pill pill-warn locked-rule-pill">🤝 與隊友共享效果/可攻擊隊友</span>
             <span v-if="phase === 'finished'" class="pill pill-lime">{{ winnerText }}</span>
             <button v-if="phase === 'finished'" type="button" class="mini-btn" @click="resetSecret">再戰一場</button>
             <button type="button" class="mini-btn" @click="logOpen = true">紀錄</button>
@@ -2090,6 +2147,7 @@ function resetSecret() {
     <FighterPickerModal
       :open="!!pickerTarget"
       :allowed-ids="currentAllowedIds"
+      :cross-gen="isCrossGen"
       :title="`選擇寶可夢（${secretSide === 'A' ? labelA : labelB} · ${actionNumbersFor(secretSide)[pickerTarget?.idx ?? 0]}號${pickerTarget?.zone === 'bench' ? '備戰' : '先發'}）`"
       @close="pickerTarget = null"
       @select="onSelectFighter"
@@ -2097,9 +2155,17 @@ function resetSecret() {
 
     <FighterPickerModal
       :open="!!subPickerContext"
+      :cross-gen="isCrossGen"
       :title="subPickerContext?.mode === 'ko' ? `選擇後備接替 ${subPickerContext?.unit?.actionNum}號` : `選擇替換上場（${subPickerContext?.unit?.actionNum}號）`"
       @close="subPickerContext = null"
       @select="onSelectSubFighter"
+    />
+
+    <EeveeBranchModal
+      :open="!!eeveeBranchPrompt"
+      :branches="eeveeBranchPrompt?.branches || []"
+      :actor-label="eeveeBranchPrompt?.actorLabel || ''"
+      @select="(b) => { const fn = eeveeBranchPrompt?.afterPick; eeveeBranchPrompt = null; if (fn) fn(b) }"
     />
 
     <MovePickerModal

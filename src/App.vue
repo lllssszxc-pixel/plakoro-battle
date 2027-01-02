@@ -89,6 +89,11 @@ const VIEW_MAP = {
   'virtual-pvp-3on3': { component: TeamDuelView, props: { mode: '3on3', diceMode: 'virtual', opponentMode: 'pvp' } },
   'virtual-pvp-gauntlet': { component: TeamDuelView, props: { mode: 'gauntlet', diceMode: 'virtual', opponentMode: 'pvp' } },
   'virtual-pvp-doubles': { component: DoublesDuelView, props: { diceMode: 'virtual', opponentMode: 'pvp' } },
+  'cross-gen-hub': { component: DuelHubView, props: { diceMode: 'cross-gen', opponentMode: 'cpu' } },
+  'cross-gen-1on1': { component: DuelView, props: { diceMode: 'virtual', opponentMode: 'cpu', crossGen: true } },
+  'cross-gen-3on3': { component: TeamDuelView, props: { mode: '3on3', diceMode: 'virtual', opponentMode: 'cpu', crossGen: true } },
+  'cross-gen-gauntlet': { component: TeamDuelView, props: { mode: 'gauntlet', diceMode: 'virtual', opponentMode: 'cpu', crossGen: true } },
+  'cross-gen-doubles': { component: DoublesDuelView, props: { diceMode: 'virtual', opponentMode: 'cpu', crossGen: true } },
 }
 
 const activeEntry = computed(() => VIEW_MAP[currentView.value] || VIEW_MAP.entry)

@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { FIGHTERS, SERIES_META } from '../data/fighters'
+import { decoratePlayerFighterForCrossGen } from '../utils/crossGen'
 import { useI18n } from '../i18n'
 import FighterFigure from './FighterFigure.vue'
 import TypeBadge from './TypeBadge.vue'
@@ -9,6 +10,7 @@ const props = defineProps({
   open: { type: Boolean, default: false },
   title: { type: String, default: '選擇寶可夢' },
   allowedIds: { type: Array, default: null },
+  crossGen: { type: Boolean, default: false },
 })
 
 const emit = defineEmits(['close', 'select'])
@@ -25,7 +27,7 @@ const selectableFighters = computed(() =>
       return props.allowedIds.includes(f.id)
     }
     return true
-  })
+  }).map((f) => (props.crossGen ? decoratePlayerFighterForCrossGen(f) : f))
 )
 
 const grouped = computed(() => {

@@ -22,6 +22,10 @@ const GUARDED_HUB_MAP = {
   'virtual-pvp-3on3': 'virtual-hub-pvp',
   'virtual-pvp-gauntlet': 'virtual-hub-pvp',
   'virtual-pvp-doubles': 'virtual-hub-pvp',
+  'cross-gen-1on1': 'cross-gen-hub',
+  'cross-gen-3on3': 'cross-gen-hub',
+  'cross-gen-gauntlet': 'cross-gen-hub',
+  'cross-gen-doubles': 'cross-gen-hub',
 }
 
 const HUB_VIEWS = new Set([
@@ -37,6 +41,7 @@ const HUB_VIEWS = new Set([
   'virtual-friend-hub',
   'virtual-hub-pvp',
   'online-battle',
+  'cross-gen-hub',
 ])
 
 export function useNavigation() {
@@ -68,6 +73,7 @@ export function useNavigation() {
       navigate('battle-entry', { force: true })
     } else if (
       v === 'battle-entry' ||
+      v === 'cross-gen-hub' ||
       v === 'pokemon-dex' ||
       v === 'collection' ||
       v === 'trade' ||

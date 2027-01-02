@@ -18,6 +18,15 @@ const HOME_ITEMS = [
     cls: 'is-battle',
   },
   {
+    id: 'cross-gen-hub',
+    domId: 'btn-home-cross-gen',
+    tag: '新版 VS 舊版 NPC',
+    emoji: '🌌',
+    title: '跨世代對戰！',
+    desc: '使用新版寶可夢挑戰 36 隻舊版 Plakoro 與初代 8 位館主／四天王！含伊布分支進化。',
+    cls: 'is-cross-gen',
+  },
+  {
     id: 'pokemon-dex',
     domId: 'btn-home-dex',
     tag: '圖鑑與招式',
@@ -178,6 +187,9 @@ function enter(target) {
 .home-card.is-battle {
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(235, 250, 198, 0.95) 100%);
 }
+.home-card.is-cross-gen {
+  background: linear-gradient(155deg, rgba(255, 250, 232, 0.96) 0%, rgba(255, 219, 179, 0.95) 100%);
+}
 .home-card.is-dex {
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(220, 238, 255, 0.95) 100%);
 }
@@ -189,7 +201,6 @@ function enter(target) {
 }
 .home-card.is-config {
   background: linear-gradient(155deg, rgba(255, 255, 255, 0.96) 0%, rgba(214, 247, 241, 0.95) 100%);
-  grid-column: 1 / -1;
 }
 
 .home-card:hover {

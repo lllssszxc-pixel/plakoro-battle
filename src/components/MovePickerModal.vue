@@ -162,7 +162,8 @@ function handleBackdropClick() {
         <div v-if="fighter.canEvolve" class="evo-toggle-box">
           <div class="evo-toggle-copy">
             <strong>是否使用進化套組？</strong>
-            <small>全部招式（含 ESW）皆可選；只有「進化！」需開啟才能勾選，開啟後可切換分頁各選最多 4 張</small>
+            <small v-if="fighter.isEeveeBranch">跨世代專屬！開啟後可勾選「進化！」，對戰進化成功時可自由選擇水伊布／雷伊布／火伊布！</small>
+            <small v-else>全部招式（含 ESW）皆可選；只有「進化！」需開啟才能勾選，開啟後可切換分頁各選最多 4 張</small>
           </div>
           <div class="segmented">
             <button type="button" :class="{ active: !useEvoSet }" @click="emit('update:useEvoSet', false)">

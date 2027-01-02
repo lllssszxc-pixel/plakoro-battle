@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { FIGHTERS } from '../data/fighters'
+import { findAnyFighterById } from '../utils/crossGen'
 import { useI18n } from '../i18n'
 import FighterFigure from './FighterFigure.vue'
 
@@ -13,7 +13,7 @@ const { pickText } = useI18n()
 
 const fighters = computed(() =>
   (props.fighterIds || [])
-    .map((id) => FIGHTERS.find((f) => f.id === id))
+    .map((id) => findAnyFighterById(id))
     .filter(Boolean)
 )
 </script>
@@ -25,7 +25,8 @@ const fighters = computed(() =>
       <small>{{ label }}</small>
     </div>
     <div class="ors-grid">
-      <div v-for="f in fighters" :key="f.id" class="ors-chip">
+      <div v-for="f in fighters" :key="f.id" class="ors-chip" :class="{ 'is-legacy': f.isLegacy }">
+        <span v-if="f.isLegacy" class="leg-tag">舊</span>
         <FighterFigure :fighter="f" :size="34" />
         <span>{{ pickText(f.name) }}</span>
       </div>
@@ -59,6 +60,7 @@ const fighters = computed(() =>
   gap: 6px;
 }
 .ors-chip {
+  position: relative;
   background: rgba(255, 255, 255, 0.92);
   border: 1px solid rgba(31, 31, 29, 0.14);
   border-radius: 10px;
@@ -70,6 +72,21 @@ const fighters = computed(() =>
   font-size: 10.5px;
   font-weight: 800;
   gap: 2px;
+}
+.ors-chip.is-legacy {
+  border-color: #d4891c;
+  background: linear-gradient(160deg, #fffaf0 0%, #ffeec8 100%);
+}
+.leg-tag {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  font-size: 8.5px;
+  font-weight: 900;
+  padding: 0 3px;
+  border-radius: 4px;
+  background: #8a4b00;
+  color: #fff;
 }
 @media (max-width: 520px) {
   .ors-grid {

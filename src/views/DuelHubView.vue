@@ -6,7 +6,7 @@ import { useSound } from '../composables/useSound'
 import { SITE_CONFIG } from '../config/site'
 
 const props = defineProps({
-  diceMode: { type: String, default: 'physical' }, // 'physical' | 'virtual'
+  diceMode: { type: String, default: 'physical' }, // 'physical' | 'virtual' | 'cross-gen'
   opponentMode: { type: String, default: 'pvp' }, // 'pvp' | 'cpu'
 })
 
@@ -14,15 +14,18 @@ const { t, pickText } = useI18n()
 const { navigate } = useNavigation()
 const { playClick } = useSound()
 
-const isVirtual = computed(() => props.diceMode === 'virtual')
-const isCpu = computed(() => isVirtual.value && props.opponentMode === 'cpu')
+const isCrossGen = computed(() => props.diceMode === 'cross-gen')
+const isVirtual = computed(() => props.diceMode === 'virtual' || isCrossGen.value)
+const isCpu = computed(() => isCrossGen.value || (isVirtual.value && props.opponentMode === 'cpu'))
 
 const prefix = computed(() => {
+  if (isCrossGen.value) return 'cross-gen'
   if (!isVirtual.value) return 'duel'
   return isCpu.value ? 'virtual-cpu' : 'virtual-pvp'
 })
 
 const hubBadge = computed(() => {
+  if (isCrossGen.value) return '跨世代對戰！ · 新版 VS 舊版 NPC'
   if (!isVirtual.value) return '實體骰模式'
   return isCpu.value ? '虛擬骰 · 與 CPU 對戰' : '虛擬骰 · 與朋友對戰'
 })
@@ -31,38 +34,46 @@ const MODES = computed(() => [
   {
     id: `${prefix.value}-1on1`,
     labelKey: 'format1on1',
-    tag: isCpu.value ? '玩家 VS CPU' : '暗選單挑',
+    tag: isCrossGen.value ? '新版 VS 館主／舊版' : isCpu.value ? '玩家 VS CPU' : '暗選單挑',
     accent: 'rgba(237, 247, 214, 0.94)',
-    desc: isVirtual.value
-      ? '固定 HP 120，配置 3 顆能量骰（最佳／自定義）與招式卡後模擬擲骰判定對決。'
-      : '雙方暗選 1 隻寶可夢與招式卡後同時翻開開打，固定 HP 120。',
+    desc: isCrossGen.value
+      ? '玩家選新版寶可夢（伊布可進化為水／雷／火伊布！），挑戰舊版 Plakoro 或「與館主/四天王對戰」。'
+      : isVirtual.value
+        ? '固定 HP 120，配置 3 顆能量骰（最佳／自定義）與招式卡後模擬擲骰判定對決。'
+        : '雙方暗選 1 隻寶可夢與招式卡後同時翻開開打，固定 HP 120。',
   },
   {
     id: `${prefix.value}-3on3`,
     labelKey: 'format3on3',
-    tag: '可替換／不可替換',
+    tag: isCrossGen.value ? '3 隻對決 · 館主/四天王' : '可替換／不可替換',
     accent: 'rgba(229, 243, 255, 0.94)',
-    desc: isVirtual.value
-      ? '3 隻寶可夢與各自 3 顆能量骰配置；支援可替換（擲站立骰）與不可替換（順序 1→2→3）。'
-      : '雙方暗選 3 隻寶可夢。可替換模式支援回合中換角並擲站立骰（退場清效果留 HP）；不可替換則依順序 1→2→3 對決。',
+    desc: isCrossGen.value
+      ? '3 隻新版寶可夢挑戰舊版 NPC 或初代館主／四天王！支援可替換與不可替換。'
+      : isVirtual.value
+        ? '3 隻寶可夢與各自 3 顆能量骰配置；支援可替換（擲站立骰）與不可替換（順序 1→2→3）。'
+        : '雙方暗選 3 隻寶可夢。可替換模式支援回合中換角並擲站立骰（退場清效果留 HP）；不可替換則依順序 1→2→3 對決。',
   },
   {
     id: `${prefix.value}-gauntlet`,
     labelKey: 'formatGauntlet',
-    tag: '3 隻制 · 淘汰連戰',
+    tag: isCrossGen.value ? '淘汰連戰 · 館主/四天王' : '3 隻制 · 淘汰連戰',
     accent: 'rgba(255, 232, 242, 0.94)',
-    desc: isVirtual.value
-      ? '3 隻制淘汰連戰，每隻配置 3 顆能量骰；留場方維持原血量不回 120，先打敗 3 隻獲勝。'
-      : '雙方暗選 3 隻並指定首發。血量歸 0 後換上剩餘角色（首回合限 2 顆能量骰），留場方維持原血量不回 120，先打敗 3 隻獲勝。',
+    desc: isCrossGen.value
+      ? '3 隻制淘汰連戰，挑戰舊版 Plakoro 或初代館主／四天王！留場方維持原血量。'
+      : isVirtual.value
+        ? '3 隻制淘汰連戰，每隻配置 3 顆能量骰；留場方維持原血量不回 120，先打敗 3 隻獲勝。'
+        : '雙方暗選 3 隻並指定首發。血量歸 0 後換上剩餘角色（首回合限 2 顆能量骰），留場方維持原血量不回 120，先打敗 3 隻獲勝。',
   },
   {
     id: `${prefix.value}-doubles`,
     labelKey: 'formatDoubles',
-    tag: '2 人各選 2 隻',
+    tag: isCrossGen.value ? '雙打 · 館主/四天王' : '2 人各選 2 隻',
     accent: 'rgba(255, 245, 214, 0.94)',
-    desc: isVirtual.value
-      ? '各選 2 隻並配置 3 顆能量骰（1・2・3號首回 2 骰，4號 3 骰），可勾選「借用隊友骰子」！'
-      : '2 位玩家各暗選 2 隻寶可夢（先攻 1・3號，後攻 2・4號）。首回合 1・2・3號 2 顆骰，4號滿骰；先宣言目標再點放大招式卡判定。',
+    desc: isCrossGen.value
+      ? '各選 4 隻（先發 2 + 備戰 2）挑戰舊版或館主／四天王；戰前可設定借用隊友骰子與與隊友共享效果/可攻擊隊友！'
+      : isVirtual.value
+        ? '各選 4 隻並配置 3 顆能量骰（1・2・3號首回 2 骰，4號 3 骰），戰前可設定「借用隊友骰子」與「與隊友共享效果/可攻擊隊友」！'
+        : '2 位玩家各暗選 4 隻寶可夢（先攻 1・3號，後攻 2・4號）。首回合 1・2・3號 2 顆骰，4號滿骰；戰前可設定「與隊友共享效果/可攻擊隊友」。',
   },
 ])
 
@@ -76,9 +87,11 @@ function selectMode(mode) {
   <main class="hub-stage">
     <section class="hub-center">
       <div class="title-badge-wrap">
-        <span class="pill" :class="isVirtual ? 'pill-lime' : 'pill-dark'">{{ hubBadge }}</span>
-        <h1 class="hub-wordmark">{{ SITE_CONFIG.brandName }}</h1>
-        <p class="hub-subtitle">{{ pickText(SITE_CONFIG.subtitle) }}</p>
+        <span class="pill" :class="isCrossGen ? 'pill-cross-gen' : isVirtual ? 'pill-lime' : 'pill-dark'">{{ hubBadge }}</span>
+        <h1 class="hub-wordmark">{{ isCrossGen ? '跨世代對戰！' : SITE_CONFIG.brandName }}</h1>
+        <p class="hub-subtitle">
+          {{ isCrossGen ? '收錄 36 隻舊版 Plakoro 寶可夢（已依新版規則調整）＋ 初代 8 位館主與四天王挑戰！' : pickText(SITE_CONFIG.subtitle) }}
+        </p>
       </div>
 
       <section class="hub-grid">
@@ -208,6 +221,12 @@ function selectMode(mode) {
   line-height: 1.55;
   color: #2c3138;
   font-weight: 600;
+}
+
+.pill-cross-gen {
+  background: linear-gradient(135deg, #ffe29f 0%, #ffa99f 100%);
+  color: #3d1d0c;
+  font-weight: 900;
 }
 
 @media (max-width: 520px) {
