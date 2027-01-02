@@ -71,14 +71,28 @@ export function getCrossGenPlayerFighters() {
   return FIGHTERS.filter((f) => f.series !== 'evolution').map(decoratePlayerFighterForCrossGen)
 }
 
+export function createDefaultEeveeBranchMoves(fighter) {
+  if (!fighter?.isEeveeBranch || !fighter.evolutionBranches?.length) return {}
+  const map = {}
+  for (const b of fighter.evolutionBranches) {
+    map[b.id] = [0, 1, 2, 3].filter((i) => i < (b.moves?.length || 0))
+  }
+  return map
+}
+
 /**
- * 取得含伊布分支進化資訊的顯示角色
+ * 取得含伊布分支進化資訊的顯示角色（若有自選分支招式，優先套用該分支已選招式）
  */
-export function getBranchDisplayFighter(fighter, evoStage = 0, evoBranchId = '') {
+export function getBranchDisplayFighter(fighter, evoStage = 0, evoBranchId = '', branchMovesMap = null) {
   if (!fighter) return null
   if (evoStage >= 1 && evoBranchId && fighter.isEeveeBranch) {
     const branch = (fighter.evolutionBranches || []).find((b) => b.id === evoBranchId)
     if (branch) {
+      const pickedIdx = branchMovesMap?.[evoBranchId]
+      const chosenMoves =
+        Array.isArray(pickedIdx) && pickedIdx.length > 0
+          ? pickedIdx.map((i) => branch.moves[i]).filter(Boolean)
+          : (branch.moves || []).slice(0, 4)
       return {
         ...fighter,
         id: branch.id,
@@ -89,7 +103,7 @@ export function getBranchDisplayFighter(fighter, evoStage = 0, evoBranchId = '')
         weakness: branch.weakness,
         maxHp: branch.maxHp || 150,
         diceCount: branch.diceCount || 4,
-        moves: branch.moves,
+        moves: chosenMoves.length ? chosenMoves : (branch.moves || []).slice(0, 4),
       }
     }
   }

@@ -19,6 +19,7 @@ const props = defineProps({
   baseMoves: { type: Array, default: () => [] },
   evo1Moves: { type: Array, default: () => [] },
   evo2Moves: { type: Array, default: () => [] },
+  evoBranchMoves: { type: Object, default: () => ({}) },
   title: { type: String, default: '選擇招式卡' },
   showEnergyDice: { type: Boolean, default: false },
   energyDice: { type: Array, default: () => [] },
@@ -34,27 +35,56 @@ const emit = defineEmits([
   'toggle-base',
   'toggle-evo1',
   'toggle-evo2',
+  'toggle-branch',
 ])
 
 const { pickText } = useI18n()
 const activeStage = ref(0) // 0: 基礎, 1: 一階, 2: 完全
+const activeBranchId = ref('') // 跨世代伊布專用：'' 為基礎，否則為 legacy-134 / legacy-135 / legacy-136
+
+const isBranchMode = computed(() =>
+  Boolean(props.fighter?.isEeveeBranch && props.fighter?.evolutionBranches?.length)
+)
+
+const activeBranch = computed(() => {
+  if (!isBranchMode.value || !activeBranchId.value) return null
+  return (props.fighter.evolutionBranches || []).find((b) => b.id === activeBranchId.value) || null
+})
 
 watch(
   () => [props.open, props.fighter?.id],
   () => {
     activeStage.value = 0
+    activeBranchId.value = ''
   }
 )
 
 watch(
   () => props.useEvoSet,
   (val) => {
-    if (!val && activeStage.value > 0) activeStage.value = 0
+    if (!val) {
+      if (activeStage.value > 0) activeStage.value = 0
+      activeBranchId.value = ''
+    }
   }
 )
 
+function branchSelectedIndices(branch) {
+  if (!branch) return []
+  const arr = props.evoBranchMoves?.[branch.id]
+  if (Array.isArray(arr)) return arr
+  return [0, 1, 2, 3].filter((i) => i < (branch.moves?.length || 0))
+}
+
 const stageFighter = computed(() => {
   if (!props.fighter) return null
+  if (activeBranch.value) {
+    return {
+      ...props.fighter,
+      ...activeBranch.value,
+      name: { 'zh-TW': activeBranch.value.name, en: activeBranch.value.name, ja: activeBranch.value.name },
+    }
+  }
   if (activeStage.value === 1 && props.fighter.evolutionLine?.[0]) return props.fighter.evolutionLine[0]
   if (activeStage.value === 2 && props.fighter.evolutionLine?.[1]) return props.fighter.evolutionLine[1]
   return props.fighter
@@ -63,6 +93,7 @@ const stageFighter = computed(() => {
 const stageMoves = computed(() => stageFighter.value?.moves || [])
 
 const selectedIndices = computed(() => {
+  if (activeBranch.value) return branchSelectedIndices(activeBranch.value)
   if (activeStage.value === 1) return props.evo1Moves
   if (activeStage.value === 2) return props.evo2Moves
   return props.baseMoves
@@ -97,6 +128,12 @@ function probTierClass(rate) {
 }
 
 const nextStageName = computed(() => {
+  if (isBranchMode.value) {
+    if (!activeBranchId.value) {
+      return props.fighter.evolutionBranches.map((b) => b.name).join('／')
+    }
+    return ''
+  }
   if (!props.fighter?.evolutionLine) return ''
   if (activeStage.value === 0) return props.fighter.evolutionLine[0]?.name || ''
   if (activeStage.value === 1) return props.fighter.evolutionLine[1]?.name || ''
@@ -109,6 +146,11 @@ const hasAnyIncomplete = computed(() => {
   if (!props.fighter) return false
   if (props.baseMoves.length < Math.min(4, props.fighter.moves.length)) return true
   if (props.fighter.canEvolve && props.useEvoSet) {
+    if (isBranchMode.value) {
+      return props.fighter.evolutionBranches.some(
+        (b) => branchSelectedIndices(b).length < Math.min(4, b.moves?.length || 0)
+      )
+    }
     if (props.fighter.evolutionLine?.[0] && props.evo1Moves.length < Math.min(4, props.fighter.evolutionLine[0].moves.length)) return true
     if (props.fighter.evolutionLine?.[1] && props.evo2Moves.length < Math.min(4, props.fighter.evolutionLine[1].moves.length)) return true
   }
@@ -116,6 +158,10 @@ const hasAnyIncomplete = computed(() => {
 })
 
 function handleToggle(mIdx) {
+  if (activeBranch.value) {
+    emit('toggle-branch', activeBranch.value.id, mIdx)
+    return
+  }
   if (activeStage.value === 1) emit('toggle-evo1', mIdx)
   else if (activeStage.value === 2) emit('toggle-evo2', mIdx)
   else emit('toggle-base', mIdx)
@@ -175,37 +221,61 @@ function handleBackdropClick() {
           </div>
         </div>
 
-        <!-- 進化階段分頁 -->
+        <!-- 進化階段／分支分頁 -->
         <div v-if="fighter.canEvolve && useEvoSet" class="stage-tabs">
-          <button
-            type="button"
-            class="stage-tab"
-            :class="{ active: activeStage === 0 }"
-            @click="activeStage = 0"
-          >
-            基礎「{{ pickText(fighter.name) }}」
-            <span class="mono">{{ baseMoves.length }}/4</span>
-          </button>
-          <button
-            v-if="fighter.evolutionLine?.[0]"
-            type="button"
-            class="stage-tab"
-            :class="{ active: activeStage === 1 }"
-            @click="activeStage = 1"
-          >
-            一階「{{ fighter.evolutionLine[0].name }}」
-            <span class="mono">{{ evo1Moves.length }}/4</span>
-          </button>
-          <button
-            v-if="fighter.evolutionLine?.[1]"
-            type="button"
-            class="stage-tab"
-            :class="{ active: activeStage === 2 }"
-            @click="activeStage = 2"
-          >
-            完全「{{ fighter.evolutionLine[1].name }}」
-            <span class="mono">{{ evo2Moves.length }}/4</span>
-          </button>
+          <template v-if="isBranchMode">
+            <button
+              type="button"
+              class="stage-tab"
+              :class="{ active: !activeBranchId }"
+              @click="activeBranchId = ''"
+            >
+              基礎「{{ pickText(fighter.name) }}」
+              <span class="mono">{{ baseMoves.length }}/4</span>
+            </button>
+            <button
+              v-for="b in fighter.evolutionBranches"
+              :key="b.id"
+              type="button"
+              class="stage-tab"
+              :class="{ active: activeBranchId === b.id }"
+              @click="activeBranchId = b.id"
+            >
+              分支「{{ b.name }}」
+              <span class="mono">{{ branchSelectedIndices(b).length }}/4</span>
+            </button>
+          </template>
+          <template v-else>
+            <button
+              type="button"
+              class="stage-tab"
+              :class="{ active: activeStage === 0 }"
+              @click="activeStage = 0"
+            >
+              基礎「{{ pickText(fighter.name) }}」
+              <span class="mono">{{ baseMoves.length }}/4</span>
+            </button>
+            <button
+              v-if="fighter.evolutionLine?.[0]"
+              type="button"
+              class="stage-tab"
+              :class="{ active: activeStage === 1 }"
+              @click="activeStage = 1"
+            >
+              一階「{{ fighter.evolutionLine[0].name }}」
+              <span class="mono">{{ evo1Moves.length }}/4</span>
+            </button>
+            <button
+              v-if="fighter.evolutionLine?.[1]"
+              type="button"
+              class="stage-tab"
+              :class="{ active: activeStage === 2 }"
+              @click="activeStage = 2"
+            >
+              完全「{{ fighter.evolutionLine[1].name }}」
+              <span class="mono">{{ evo2Moves.length }}/4</span>
+            </button>
+          </template>
         </div>
 
         <!-- 官方圖鑑式 2:1 招式卡格線 -->
@@ -232,7 +302,7 @@ function handleBackdropClick() {
                 :next-stage-name="nextStageName"
                 compact
                 :selected="selectedIndices.includes(mIdx)"
-                :locked="activeStage === 0 && isEvoMoveLocked(mv, useEvoSet)"
+                :locked="!activeBranchId && activeStage === 0 && isEvoMoveLocked(mv, useEvoSet)"
               />
             </button>
 
@@ -248,7 +318,7 @@ function handleBackdropClick() {
                     ? '進化骰（無關能量骰）'
                     : probForMove(mv).isFree
                       ? '免費發動率'
-                      : activeStage > 0
+                      : activeBranchId || activeStage > 0
                         ? '發動率（基礎3骰）'
                         : '發動率（3骰）'
                 }}
@@ -268,8 +338,15 @@ function handleBackdropClick() {
           <span class="mp-summary mono" :class="{ 'is-warn': hasAnyIncomplete }">
             基礎 {{ baseMoves.length }}/{{ Math.min(4, fighter.moves.length) }}
             <template v-if="fighter.canEvolve && useEvoSet">
-              <template v-if="fighter.evolutionLine?.[0]"> · 一階 {{ evo1Moves.length }}/4</template>
-              <template v-if="fighter.evolutionLine?.[1]"> · 完全 {{ evo2Moves.length }}/4</template>
+              <template v-if="isBranchMode">
+                <template v-for="b in fighter.evolutionBranches" :key="b.id">
+                  · {{ b.name }} {{ branchSelectedIndices(b).length }}/4
+                </template>
+              </template>
+              <template v-else>
+                <template v-if="fighter.evolutionLine?.[0]"> · 一階 {{ evo1Moves.length }}/4</template>
+                <template v-if="fighter.evolutionLine?.[1]"> · 完全 {{ evo2Moves.length }}/4</template>
+              </template>
             </template>
             <template v-if="hasAnyIncomplete">（未選滿4招）</template>
           </span>

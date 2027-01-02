@@ -34,6 +34,7 @@ import RosterPreviewStrip from '../components/RosterPreviewStrip.vue'
 import EeveeBranchModal from '../components/EeveeBranchModal.vue'
 import { useLoadoutStore, clonePresetSnapshot } from '../composables/useLoadoutStore'
 import {
+  createDefaultEeveeBranchMoves,
   decoratePlayerFighterForCrossGen,
   getBranchDisplayFighter,
   getCrossGenNpcPool,
@@ -122,6 +123,8 @@ function makeSlot(fighter, autoCollapse = false) {
     evo2Moves: fighter.evolutionLine?.[1]
       ? [0, 1, 2, 3].filter((i) => i < fighter.evolutionLine[1].moves.length)
       : [],
+    evoBranchId: '',
+    evoBranchMoves: createDefaultEeveeBranchMoves(fighter),
     diceMode: 'optimal',
     energyDice: createOptimalDiceSet(fighter, baseMoves, 3),
     bonusDice: [],
@@ -139,14 +142,14 @@ function makeSlot(fighter, autoCollapse = false) {
 function slotDisplay(slot) {
   if (!slot) return null
   return (
-    getBranchDisplayFighter(slot.fighter, slot.evoStage || 0, slot.evoBranchId || '') ||
+    getBranchDisplayFighter(slot.fighter, slot.evoStage || 0, slot.evoBranchId || '', slot.evoBranchMoves) ||
     getDisplayFighter(slot.fighter, slot.evoStage || 0)
   )
 }
 
 function slotMovesByStage(slot, stage) {
   if (!slot) return []
-  const branchDisp = getBranchDisplayFighter(slot.fighter, stage, slot.evoBranchId || '')
+  const branchDisp = getBranchDisplayFighter(slot.fighter, stage, slot.evoBranchId || '', slot.evoBranchMoves)
   if (branchDisp) return branchDisp.moves.slice(0, 4)
   if (stage === 1 && slot.fighter.evolutionLine?.[0]) {
     const mvs = slot.fighter.evolutionLine[0].moves
@@ -576,6 +579,24 @@ function toggleEvoMoveCard(slot, stageKey, mIdx) {
     return
   }
   slot[stageKey] = exists ? arr.filter((i) => i !== mIdx) : [...arr, mIdx].sort((a, b) => a - b)
+}
+
+function toggleBranchMoveCard(slot, branchId, mIdx) {
+  if (!slot.evoBranchMoves) slot.evoBranchMoves = createDefaultEeveeBranchMoves(slot.fighter)
+  const cur = Array.isArray(slot.evoBranchMoves[branchId]) ? slot.evoBranchMoves[branchId] : [0, 1, 2, 3]
+  if (cur.includes(mIdx)) {
+    if (cur.length <= 1) {
+      showToast('每個進化分支至少保留 1 張招式卡')
+      return
+    }
+    slot.evoBranchMoves = { ...slot.evoBranchMoves, [branchId]: cur.filter((i) => i !== mIdx) }
+  } else {
+    if (cur.length >= 4) {
+      showToast('每個進化分支最多選擇 4 張招式卡')
+      return
+    }
+    slot.evoBranchMoves = { ...slot.evoBranchMoves, [branchId]: [...cur, mIdx].sort((a, b) => a - b) }
+  }
 }
 
 function moveSlotOrder(idx, delta) {
@@ -1164,33 +1185,48 @@ function handleEvolveSuccess(payload) {
   if (!side) return
   const slot = side === 'A' ? activeA.value : activeB.value
   if (!slot) return
-  const nextEv = getNextStageInfo(slot.fighter, slot.evoStage || 0)
-  if (!nextEv) return
-  pushHistory()
-  const nextName = getNextStageName(slot.fighter, slot.evoStage || 0, pickText)
-  slot.evoStage = (slot.evoStage || 0) + 1
-  slot.maxHp = nextEv.maxHp
-  slot.hp = Math.min(nextEv.maxHp, slot.hp + 30)
-  slot.lastUsedMove = getMoveCooldownKey(move)
-  slot.sealedMove = ''
 
-  playEvolve()
-  const orientLabel = payload?.orient?.label || '未指定'
-  if (payload?.extraTurn) {
-    if (side === 'A') turnsTakenA.value += 1
-    else turnsTakenB.value += 1
+  const finishPhysicalEvo = (nextEv, nextName, branchId = '') => {
+    pushHistory()
+    slot.evoStage = (slot.evoStage || 0) + 1
+    if (branchId) slot.evoBranchId = branchId
+    slot.maxHp = nextEv.maxHp
+    slot.hp = Math.min(nextEv.maxHp, slot.hp + 30)
+    slot.lastUsedMove = getMoveCooldownKey(move)
+    slot.sealedMove = ''
+
+    playEvolve()
+    const orientLabel = payload?.orient?.label || '未指定'
+    if (payload?.extraTurn) {
+      if (side === 'A') turnsTakenA.value += 1
+      else turnsTakenB.value += 1
+      logs.value.unshift(
+        `R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'} 進化成功成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 ${nextEv.diceCount} 顆），並擲出【${orientLabel}】→ 再進行一個回合！`
+      )
+      showToast(`進化成功！${nextName}（擲出站立，再行動一回合！）`)
+      return
+    }
+
     logs.value.unshift(
-      `R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'} 進化成功成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 ${nextEv.diceCount} 顆），並擲出【${orientLabel}】→ 再進行一個回合！`
+      `R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'} 進化成功！成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 ${nextEv.diceCount} 顆，擲出【${orientLabel}】結束回合）`
     )
-    showToast(`進化成功！${nextName}（擲出站立，再行動一回合！）`)
+    showToast(`進化成功！${nextName}（HP +30、能量骰 +1）`)
+    advanceTurn(side)
+  }
+
+  if (slot.fighter?.isEeveeBranch && (slot.evoStage || 0) === 0 && slot.fighter.evolutionBranches?.length) {
+    eeveeBranchPrompt.value = {
+      branches: slot.fighter.evolutionBranches,
+      actorLabel: side === 'A' ? labelA.value : labelB.value,
+      afterPick: (branch) => finishPhysicalEvo(branch, branch.name, branch.id),
+    }
     return
   }
 
-  logs.value.unshift(
-    `R${roundNo.value}｜${side === 'A' ? '玩家 A' : '玩家 B'} 進化成功！成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 ${nextEv.diceCount} 顆，擲出【${orientLabel}】結束回合）`
-  )
-  showToast(`進化成功！${nextName}（HP +30、能量骰 +1）`)
-  advanceTurn(side)
+  const nextEv = getNextStageInfo(slot.fighter, slot.evoStage || 0)
+  if (!nextEv) return
+  const nextName = getNextStageName(slot.fighter, slot.evoStage || 0, pickText)
+  finishPhysicalEvo(nextEv, nextName)
 }
 
 function handleOrientationSelect(orient) {
@@ -1908,6 +1944,7 @@ function resetToSecret() {
       :base-moves="movePickerSlot?.selectedMoves || []"
       :evo1-moves="movePickerSlot?.evo1Moves || []"
       :evo2-moves="movePickerSlot?.evo2Moves || []"
+      :evo-branch-moves="movePickerSlot?.evoBranchMoves || {}"
       :show-energy-dice="isVirtual"
       :energy-dice="movePickerSlot?.energyDice || []"
       :dice-mode="movePickerSlot?.diceMode || 'optimal'"
@@ -1918,6 +1955,7 @@ function resetToSecret() {
       @toggle-base="(i) => movePickerSlot && toggleMoveCard(movePickerSlot, i)"
       @toggle-evo1="(i) => movePickerSlot && toggleEvoMoveCard(movePickerSlot, 'evo1Moves', i)"
       @toggle-evo2="(i) => movePickerSlot && toggleEvoMoveCard(movePickerSlot, 'evo2Moves', i)"
+      @toggle-branch="(bid, i) => movePickerSlot && toggleBranchMoveCard(movePickerSlot, bid, i)"
       @close="movePickerIdx = null"
       @confirm="confirmMovePicker"
     />

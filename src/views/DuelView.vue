@@ -35,6 +35,7 @@ import RosterPreviewStrip from '../components/RosterPreviewStrip.vue'
 import EeveeBranchModal from '../components/EeveeBranchModal.vue'
 import { useLoadoutStore, clonePresetSnapshot } from '../composables/useLoadoutStore'
 import {
+  createDefaultEeveeBranchMoves,
   decoratePlayerFighterForCrossGen,
   getBranchDisplayFighter,
   getCrossGenNpcPool,
@@ -80,6 +81,8 @@ const secretSide = ref('A')
 const secretRevealed = ref(true)
 const evoBranchA = ref('')
 const evoBranchB = ref('')
+const evoBranchMovesA = ref({})
+const evoBranchMovesB = ref({})
 const eeveeBranchPrompt = ref(null) // { side, branches, afterPick }
 const currentAllowedIds = computed(() =>
   draftMode.value === 'roster' ? (secretSide.value === 'A' ? rosterPoolA.value : rosterPoolB.value) : null
@@ -260,6 +263,9 @@ const currentPick = computed(() => (secretSide.value === 'A' ? pickA.value : pic
 const currentMoves = computed(() => (secretSide.value === 'A' ? movesA.value : movesB.value))
 const currentEvo1Moves = computed(() => (secretSide.value === 'A' ? evo1MovesA.value : evo1MovesB.value))
 const currentEvo2Moves = computed(() => (secretSide.value === 'A' ? evo2MovesA.value : evo2MovesB.value))
+const currentEvoBranchMoves = computed(() =>
+  secretSide.value === 'A' ? evoBranchMovesA.value : evoBranchMovesB.value
+)
 const currentUseEvoSet = computed(() => (secretSide.value === 'A' ? useEvoSetA.value : useEvoSetB.value))
 const currentDiceMode = computed(() => (secretSide.value === 'A' ? diceModeA.value : diceModeB.value))
 const currentEnergyDice = computed(() => (secretSide.value === 'A' ? energyDiceA.value : energyDiceB.value))
@@ -277,17 +283,17 @@ const currentEvo2SelectedMoves = computed(() => {
 })
 
 const displayA = computed(() =>
-  getBranchDisplayFighter(pickA.value, evoStageA.value, evoBranchA.value) ||
+  getBranchDisplayFighter(pickA.value, evoStageA.value, evoBranchA.value, evoBranchMovesA.value) ||
   getDisplayFighter(pickA.value, evoStageA.value)
 )
 const displayB = computed(() =>
-  getBranchDisplayFighter(pickB.value, evoStageB.value, evoBranchB.value) ||
+  getBranchDisplayFighter(pickB.value, evoStageB.value, evoBranchB.value, evoBranchMovesB.value) ||
   getDisplayFighter(pickB.value, evoStageB.value)
 )
 
 const activeMovesA = computed(() => {
   if (!pickA.value) return []
-  const branchDisp = getBranchDisplayFighter(pickA.value, evoStageA.value, evoBranchA.value)
+  const branchDisp = getBranchDisplayFighter(pickA.value, evoStageA.value, evoBranchA.value, evoBranchMovesA.value)
   if (branchDisp) return branchDisp.moves.slice(0, 4)
   if (evoStageA.value === 1 && pickA.value.evolutionLine?.[0]) {
     const mvs = pickA.value.evolutionLine[0].moves
@@ -302,7 +308,7 @@ const activeMovesA = computed(() => {
 
 const activeMovesB = computed(() => {
   if (!pickB.value) return []
-  const branchDisp = getBranchDisplayFighter(pickB.value, evoStageB.value, evoBranchB.value)
+  const branchDisp = getBranchDisplayFighter(pickB.value, evoStageB.value, evoBranchB.value, evoBranchMovesB.value)
   if (branchDisp) return branchDisp.moves.slice(0, 4)
   if (evoStageB.value === 1 && pickB.value.evolutionLine?.[0]) {
     const mvs = pickB.value.evolutionLine[0].moves
@@ -493,10 +499,13 @@ function onSelectFighter(fighter, autoCollapse = false) {
   const evo2Default = fighter.evolutionLine?.[1]
     ? [0, 1, 2, 3].filter((i) => i < fighter.evolutionLine[1].moves.length)
     : []
+  const branchDefaults = createDefaultEeveeBranchMoves(fighter)
   const pickedBaseMoves = defaultMoves.map((i) => fighter.moves[i]).filter(Boolean)
   if (secretSide.value === 'A') {
     pickA.value = fighter
     useEvoSetA.value = false
+    evoBranchA.value = ''
+    evoBranchMovesA.value = branchDefaults
     movesA.value = defaultMoves
     evo1MovesA.value = evo1Default
     evo2MovesA.value = evo2Default
@@ -506,6 +515,8 @@ function onSelectFighter(fighter, autoCollapse = false) {
   } else {
     pickB.value = fighter
     useEvoSetB.value = false
+    evoBranchB.value = ''
+    evoBranchMovesB.value = branchDefaults
     movesB.value = defaultMoves
     evo1MovesB.value = evo1Default
     evo2MovesB.value = evo2Default
@@ -596,6 +607,27 @@ function toggleEvoMove(stageIdx, mIdx) {
       return
     }
     target.value = [...target.value, mIdx].sort((a, b) => a - b)
+  }
+}
+
+function toggleBranchMove(branchId, mIdx) {
+  const isA = secretSide.value === 'A'
+  const mapRef = isA ? evoBranchMovesA : evoBranchMovesB
+  const cur = Array.isArray(mapRef.value?.[branchId])
+    ? mapRef.value[branchId]
+    : [0, 1, 2, 3]
+  if (cur.includes(mIdx)) {
+    if (cur.length <= 1) {
+      showToast('每個進化分支至少保留 1 張招式卡')
+      return
+    }
+    mapRef.value = { ...mapRef.value, [branchId]: cur.filter((i) => i !== mIdx) }
+  } else {
+    if (cur.length >= 4) {
+      showToast('每個進化分支最多選擇 4 張招式卡')
+      return
+    }
+    mapRef.value = { ...mapRef.value, [branchId]: [...cur, mIdx].sort((a, b) => a - b) }
   }
 }
 
@@ -1086,42 +1118,57 @@ function handleEvolveSuccess(payload) {
   const isA = side === 'A'
   const baseFighter = isA ? pickA.value : pickB.value
   const stage = isA ? evoStageA.value : evoStageB.value
-  const nextEv = getNextStageInfo(baseFighter, stage)
-  if (!nextEv) return
 
-  pushHistory()
-  const nextName = getNextStageName(baseFighter, stage, pickText)
-  if (isA) {
-    evoStageA.value = stage + 1
-    maxHpA.value = nextEv.maxHp
-    hpA.value = Math.min(nextEv.maxHp, hpA.value + 30)
-    lastMoveA.value = getMoveCooldownKey(move)
-    sealedMoveA.value = ''
-  } else {
-    evoStageB.value = stage + 1
-    maxHpB.value = nextEv.maxHp
-    hpB.value = Math.min(nextEv.maxHp, hpB.value + 30)
-    lastMoveB.value = getMoveCooldownKey(move)
-    sealedMoveB.value = ''
+  const finishPhysicalEvo = (nextEv, nextName, branchId = '') => {
+    pushHistory()
+    if (isA) {
+      evoStageA.value = stage + 1
+      if (branchId) evoBranchA.value = branchId
+      maxHpA.value = nextEv.maxHp
+      hpA.value = Math.min(nextEv.maxHp, hpA.value + 30)
+      lastMoveA.value = getMoveCooldownKey(move)
+      sealedMoveA.value = ''
+    } else {
+      evoStageB.value = stage + 1
+      if (branchId) evoBranchB.value = branchId
+      maxHpB.value = nextEv.maxHp
+      hpB.value = Math.min(nextEv.maxHp, hpB.value + 30)
+      lastMoveB.value = getMoveCooldownKey(move)
+      sealedMoveB.value = ''
+    }
+
+    playEvolve()
+    const orientLabel = payload?.orient?.label || '未指定'
+    if (payload?.extraTurn) {
+      if (isA) turnsA.value += 1
+      else turnsB.value += 1
+      battleLog.value.unshift(
+        `R${roundNo.value}｜${isA ? '玩家 A' : '玩家 B'} 進化成功成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 ${nextEv.diceCount} 顆），並擲出【${orientLabel}】→ 再進行一個回合！`
+      )
+      showToast(`進化成功！${nextName}（擲出站立，再行動一回合！）`)
+      return
+    }
+
+    battleLog.value.unshift(
+      `R${roundNo.value}｜${isA ? '玩家 A' : '玩家 B'} 進化成功！成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 ${nextEv.diceCount} 顆，擲出【${orientLabel}】結束回合）`
+    )
+    showToast(`進化成功！${nextName}（HP +30、能量骰 +1）`)
+    finishTurnAfterAction()
   }
 
-  playEvolve()
-  const orientLabel = payload?.orient?.label || '未指定'
-  if (payload?.extraTurn) {
-    if (isA) turnsA.value += 1
-    else turnsB.value += 1
-    battleLog.value.unshift(
-      `R${roundNo.value}｜${isA ? '玩家 A' : '玩家 B'} 進化成功成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 ${nextEv.diceCount} 顆），並擲出【${orientLabel}】→ 再進行一個回合！`
-    )
-    showToast(`進化成功！${nextName}（擲出站立，再行動一回合！）`)
+  if (baseFighter?.isEeveeBranch && stage === 0 && baseFighter.evolutionBranches?.length) {
+    eeveeBranchPrompt.value = {
+      side,
+      branches: baseFighter.evolutionBranches,
+      afterPick: (branch) => finishPhysicalEvo(branch, branch.name, branch.id),
+    }
     return
   }
 
-  battleLog.value.unshift(
-    `R${roundNo.value}｜${isA ? '玩家 A' : '玩家 B'} 進化成功！成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 ${nextEv.diceCount} 顆，擲出【${orientLabel}】結束回合）`
-  )
-  showToast(`進化成功！${nextName}（HP +30、能量骰 +1）`)
-  finishTurnAfterAction()
+  const nextEv = getNextStageInfo(baseFighter, stage)
+  if (!nextEv) return
+  const nextName = getNextStageName(baseFighter, stage, pickText)
+  finishPhysicalEvo(nextEv, nextName)
 }
 
 function handleOrientationSelect(orient) {
@@ -1615,6 +1662,7 @@ function resetSecret() {
       :base-moves="currentMoves"
       :evo1-moves="currentEvo1Moves"
       :evo2-moves="currentEvo2Moves"
+      :evo-branch-moves="currentEvoBranchMoves"
       :show-energy-dice="isVirtual"
       :energy-dice="currentEnergyDice"
       :dice-mode="currentDiceMode"
@@ -1625,6 +1673,7 @@ function resetSecret() {
       @toggle-base="toggleMove"
       @toggle-evo1="(i) => toggleEvoMove(0, i)"
       @toggle-evo2="(i) => toggleEvoMove(1, i)"
+      @toggle-branch="toggleBranchMove"
       @close="movePickerOpen = false"
       @confirm="confirmMovePicker"
     />

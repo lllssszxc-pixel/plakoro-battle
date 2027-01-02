@@ -35,6 +35,7 @@ import RosterPreviewStrip from '../components/RosterPreviewStrip.vue'
 import EeveeBranchModal from '../components/EeveeBranchModal.vue'
 import { useLoadoutStore, clonePresetSnapshot } from '../composables/useLoadoutStore'
 import {
+  createDefaultEeveeBranchMoves,
   decoratePlayerFighterForCrossGen,
   getBranchDisplayFighter,
   getCrossGenNpcPool,
@@ -156,6 +157,8 @@ function makeCharSlot(fighter, autoCollapse = false) {
     baseMoves,
     evo1Moves: fighter.canEvolve ? [0, 1, 2, 3].filter((i) => i < (fighter.evolutionLine?.[0]?.moves?.length || 0)) : [],
     evo2Moves: fighter.canEvolve ? [0, 1, 2, 3].filter((i) => i < (fighter.evolutionLine?.[1]?.moves?.length || 0)) : [],
+    evoBranchId: '',
+    evoBranchMoves: createDefaultEeveeBranchMoves(fighter),
     diceMode: 'optimal',
     energyDice: createOptimalDiceSet(fighter, selectedMoves, 3),
     bonusDice: [],
@@ -170,14 +173,14 @@ function makeCharSlot(fighter, autoCollapse = false) {
 function unitDisplay(unit) {
   if (!unit) return null
   return (
-    getBranchDisplayFighter(unit.fighter, unit.evoStage || 0, unit.evoBranchId || '') ||
+    getBranchDisplayFighter(unit.fighter, unit.evoStage || 0, unit.evoBranchId || '', unit.evoBranchMoves) ||
     getDisplayFighter(unit.fighter, unit.evoStage || 0)
   )
 }
 
 function unitMovesByStage(unit, stage) {
   if (!unit) return []
-  const branchDisp = getBranchDisplayFighter(unit.fighter, stage, unit.evoBranchId || '')
+  const branchDisp = getBranchDisplayFighter(unit.fighter, stage, unit.evoBranchId || '', unit.evoBranchMoves)
   if (branchDisp) return branchDisp.moves.slice(0, 4)
   if (stage === 1 && unit.fighter.evolutionLine?.[0]) {
     const mvs = unit.fighter.evolutionLine[0].moves
@@ -287,6 +290,10 @@ function cloneUnit(u) {
     baseMoves: [...(u.baseMoves || [])],
     evo1Moves: [...(u.evo1Moves || [])],
     evo2Moves: [...(u.evo2Moves || [])],
+    evoBranchId: u.evoBranchId || '',
+    evoBranchMoves: u.evoBranchMoves
+      ? Object.fromEntries(Object.entries(u.evoBranchMoves).map(([k, v]) => [k, [...v]]))
+      : {},
     diceMode: u.diceMode || 'optimal',
     energyDice: cloneDiceList(u.energyDice || []),
     bonusDice: cloneDiceList(u.bonusDice || []),
@@ -516,6 +523,21 @@ function toggleMove(slot, stageKey, mIdx) {
     slot[stageKey] = [...arr, mIdx].sort((a, b) => a - b)
   }
   if (stageKey === 'baseMoves') refreshUnitOptimalDice(slot)
+}
+
+function toggleBranchMove(slot, branchId, mIdx) {
+  if (!slot.evoBranchMoves) slot.evoBranchMoves = createDefaultEeveeBranchMoves(slot.fighter)
+  const cur = Array.isArray(slot.evoBranchMoves[branchId]) ? slot.evoBranchMoves[branchId] : [0, 1, 2, 3]
+  if (cur.includes(mIdx)) {
+    if (cur.length <= 1) return
+    slot.evoBranchMoves = { ...slot.evoBranchMoves, [branchId]: cur.filter((i) => i !== mIdx) }
+  } else {
+    if (cur.length >= 4) {
+      showToast('每個進化分支最多選 4 張招式卡')
+      return
+    }
+    slot.evoBranchMoves = { ...slot.evoBranchMoves, [branchId]: [...cur, mIdx].sort((a, b) => a - b) }
+  }
 }
 
 function randomFillCurrent() {
@@ -1484,33 +1506,48 @@ function handleEvolveSuccess(payload) {
   const { unit, move } = zoomedMove.value || {}
   zoomedMove.value = null
   if (!unit) return
-  const nextEv = getNextStageInfo(unit.fighter, unit.evoStage || 0)
-  if (!nextEv) return
-  pushHistory()
-  const nextName = getNextStageName(unit.fighter, unit.evoStage || 0, pickText)
-  unit.evoStage = (unit.evoStage || 0) + 1
-  unit.maxHp = nextEv.maxHp
-  unit.hp = Math.min(nextEv.maxHp, unit.hp + 30)
-  unit.lastUsedMove = getMoveCooldownKey(move)
-  unit.sealedMove = ''
 
-  playEvolve()
-  const orientLabel = payload?.orient?.label || '未指定'
-  if (payload?.extraTurn) {
-    unit.turnsTaken += 1
-    unit.switchReducedEnergy = false
+  const finishPhysicalEvo = (nextEv, nextName, branchId = '') => {
+    pushHistory()
+    unit.evoStage = (unit.evoStage || 0) + 1
+    if (branchId) unit.evoBranchId = branchId
+    unit.maxHp = nextEv.maxHp
+    unit.hp = Math.min(nextEv.maxHp, unit.hp + 30)
+    unit.lastUsedMove = getMoveCooldownKey(move)
+    unit.sealedMove = ''
+
+    playEvolve()
+    const orientLabel = payload?.orient?.label || '未指定'
+    if (payload?.extraTurn) {
+      unit.turnsTaken += 1
+      unit.switchReducedEnergy = false
+      logs.value.unshift(
+        `R${roundNo.value}｜${unit.actionNum}號 進化成功成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 +1），並擲出【${orientLabel}】→ 再進行一個回合！`
+      )
+      showToast(`進化成功！${nextName}（擲出站立，再行動一回合！）`)
+      return
+    }
+
     logs.value.unshift(
-      `R${roundNo.value}｜${unit.actionNum}號 進化成功成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 +1），並擲出【${orientLabel}】→ 再進行一個回合！`
+      `R${roundNo.value}｜${unit.actionNum}號 進化成功！成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 +1，擲出【${orientLabel}】結束回合）。`
     )
-    showToast(`進化成功！${nextName}（擲出站立，再行動一回合！）`)
+    showToast(`進化成功！${nextName}（HP +30、能量骰 +1）`)
+    advanceTurn()
+  }
+
+  if (unit.fighter?.isEeveeBranch && (unit.evoStage || 0) === 0 && unit.fighter.evolutionBranches?.length) {
+    eeveeBranchPrompt.value = {
+      branches: unit.fighter.evolutionBranches,
+      actorLabel: `${unit.actionNum}號 ${unit.owner === 'A' ? labelA.value : labelB.value}`,
+      afterPick: (branch) => finishPhysicalEvo(branch, branch.name, branch.id),
+    }
     return
   }
 
-  logs.value.unshift(
-    `R${roundNo.value}｜${unit.actionNum}號 進化成功！成為「${nextName}」（HP +30，上限 ${nextEv.maxHp}，能量骰 +1，擲出【${orientLabel}】結束回合）。`
-  )
-  showToast(`進化成功！${nextName}（HP +30、能量骰 +1）`)
-  advanceTurn()
+  const nextEv = getNextStageInfo(unit.fighter, unit.evoStage || 0)
+  if (!nextEv) return
+  const nextName = getNextStageName(unit.fighter, unit.evoStage || 0, pickText)
+  finishPhysicalEvo(nextEv, nextName)
 }
 
 function handleOrientationSelect(orient) {
@@ -2175,6 +2212,7 @@ function resetSecret() {
       :base-moves="movePickerSlot?.baseMoves || []"
       :evo1-moves="movePickerSlot?.evo1Moves || []"
       :evo2-moves="movePickerSlot?.evo2Moves || []"
+      :evo-branch-moves="movePickerSlot?.evoBranchMoves || {}"
       :show-energy-dice="isVirtual"
       :energy-dice="movePickerSlot?.energyDice || []"
       :dice-mode="movePickerSlot?.diceMode || 'optimal'"
@@ -2185,6 +2223,7 @@ function resetSecret() {
       @toggle-base="(i) => movePickerSlot && toggleMove(movePickerSlot, 'baseMoves', i)"
       @toggle-evo1="(i) => movePickerSlot && toggleMove(movePickerSlot, 'evo1Moves', i)"
       @toggle-evo2="(i) => movePickerSlot && toggleMove(movePickerSlot, 'evo2Moves', i)"
+      @toggle-branch="(bid, i) => movePickerSlot && toggleBranchMove(movePickerSlot, bid, i)"
       @close="movePickerTarget = null"
       @confirm="confirmMovePicker"
     />
