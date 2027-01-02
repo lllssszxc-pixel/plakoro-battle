@@ -84,13 +84,185 @@ function inferPrimaryEnergyTypes(fighter, selectedMoves = []) {
 }
 
 /**
+ * 評估一組能量骰對選定招式集合的綜合發動機率分數（平均成功率 + 最低成功率權重避免卡死）
+ */
+function scoreDiceSetForMoves(diceList, movesWithCost) {
+  if (!movesWithCost.length) return 0
+  let sum = 0
+  let minRate = 1
+  for (const mv of movesWithCost) {
+    const r = calculateExactMoveSuccessRate(diceList, mv.cost).rate
+    sum += r
+    if (r < minRate) minRate = r
+  }
+  const avg = sum / movesWithCost.length
+  return avg + minRate * 0.15
+}
+
+/**
+ * 針對多屬性招式需求（如呆殼獸 超+水、赫拉克羅斯 草+鬥、腕力 4色混合、皮皮 鬥+超），
+ * 依官方能量骰結構（公面／母面／單晶片×2／雙晶片×2）以座標上升法最佳化，
+ * 讓已選招式組的綜合發動機率達到數學最高（單屬性寶可夢維持純屬性骰不變）。
+ */
+function optimizeMultiTypeDiceSet(candidateTypes, movesWithCost, qty, fallbackConvex, fallbackConcave) {
+  const counts = {}
+  const maxNeeds = {}
+  for (const mv of movesWithCost) {
+    const local = {}
+    for (const c of mv.cost || []) {
+      if (isEnergyType(c)) {
+        counts[c] = (counts[c] || 0) + 1
+        local[c] = (local[c] || 0) + 1
+      }
+    }
+    for (const [t, n] of Object.entries(local)) {
+      maxNeeds[t] = Math.max(maxNeeds[t] || 0, n)
+    }
+  }
+
+  const convexCands = candidateTypes.filter(isConvexType).sort((a, b) => (counts[b] || 0) - (counts[a] || 0))
+  const concaveCands = candidateTypes.filter(isConcaveType).sort((a, b) => (counts[b] || 0) - (counts[a] || 0))
+  const maleBase = convexCands[0] || fallbackConvex
+  const femaleBase = concaveCands[0] || fallbackConcave
+
+  // 依需求比例產生初始晶片配置
+  const sorted = [...candidateTypes].sort((a, b) => (counts[b] || 0) - (counts[a] || 0))
+  const primary = sorted[0]
+  const secondary = sorted[1] || primary
+  const dice = Array.from({ length: qty }, (_, i) => {
+    const male = convexCands.length ? convexCands[i % convexCands.length] : maleBase
+    const female = concaveCands.length ? concaveCands[i % concaveCands.length] : femaleBase
+    const main = i === qty - 1 && secondary ? secondary : primary
+    return {
+      id: makeUid('die'),
+      male,
+      female,
+      single1: primary,
+      single2: secondary,
+      dual1: [primary, primary],
+      dual2: [main, secondary],
+    }
+  })
+
+  // 建構可選單晶片與雙晶片配對（僅限制在招式需要的屬性內，速度極快 < 5ms）
+  const activeTypes = sorted.slice(0, 4)
+  const dualPairs = []
+  for (let i = 0; i < activeTypes.length; i++) {
+    for (let j = i; j < activeTypes.length; j++) {
+      dualPairs.push([activeTypes[i], activeTypes[j]])
+    }
+  }
+
+  let bestScore = scoreDiceSetForMoves(dice, movesWithCost)
+
+  for (let pass = 0; pass < 3; pass++) {
+    let improved = false
+    for (let dIdx = 0; dIdx < dice.length; dIdx++) {
+      const die = dice[dIdx]
+
+      // 最佳化公面（若有 2+ 種凸屬性需求）
+      if (convexCands.length > 1) {
+        let bestVal = die.male
+        for (const t of convexCands) {
+          if (t === die.male) continue
+          die.male = t
+          const sc = scoreDiceSetForMoves(dice, movesWithCost)
+          if (sc > bestScore + 1e-6) {
+            bestScore = sc
+            bestVal = t
+            improved = true
+          }
+        }
+        die.male = bestVal
+      }
+
+      // 最佳化母面（若有 2+ 種凹屬性需求）
+      if (concaveCands.length > 1) {
+        let bestVal = die.female
+        for (const t of concaveCands) {
+          if (t === die.female) continue
+          die.female = t
+          const sc = scoreDiceSetForMoves(dice, movesWithCost)
+          if (sc > bestScore + 1e-6) {
+            bestScore = sc
+            bestVal = t
+            improved = true
+          }
+        }
+        die.female = bestVal
+      }
+
+      // 最佳化單晶片 1 與單晶片 2
+      for (const slotKey of ['single1', 'single2']) {
+        let bestVal = die[slotKey]
+        for (const t of activeTypes) {
+          if (t === die[slotKey]) continue
+          die[slotKey] = t
+          const sc = scoreDiceSetForMoves(dice, movesWithCost)
+          if (sc > bestScore + 1e-6) {
+            bestScore = sc
+            bestVal = t
+            improved = true
+          }
+        }
+        die[slotKey] = bestVal
+      }
+
+      // 最佳化雙晶片 1 與雙晶片 2
+      for (const slotKey of ['dual1', 'dual2']) {
+        let bestPair = die[slotKey]
+        for (const pair of dualPairs) {
+          if (pair[0] === die[slotKey][0] && pair[1] === die[slotKey][1]) continue
+          die[slotKey] = [pair[0], pair[1]]
+          const sc = scoreDiceSetForMoves(dice, movesWithCost)
+          if (sc > bestScore + 1e-6) {
+            bestScore = sc
+            bestPair = [pair[0], pair[1]]
+            improved = true
+          }
+        }
+        die[slotKey] = bestPair
+      }
+    }
+    if (!improved) break
+  }
+
+  return dice
+}
+
+/**
  * 建立一組最佳配置能量骰（預設 3 顆）
+ * - 單屬性招式組：配置純屬性骰（最高該屬性與總能量數）
+ * - 多屬性招式組（例如舊版呆殼獸 超+水、洛奇亞 超+水、赫拉克羅斯 草+鬥、皮皮 鬥+超、腕力 混合）：
+ *   自動最佳化公母面與單／雙晶片，使已選招式綜合發動機率最大化。
  */
 export function createOptimalDiceSet(fighter, selectedMoves = [], count = 3) {
   const qty = Math.max(1, Number(count) || 3)
+  const movesWithCost = (selectedMoves || []).filter(
+    (mv) => mv && !mv.isEvolutionCard && Array.isArray(mv.cost) && mv.cost.length > 0
+  )
+  const preferred = inferPrimaryEnergyTypes(fighter, movesWithCost)
+  const coloredInMoves = Array.from(
+    new Set(
+      movesWithCost.flatMap((mv) => mv.cost.filter((c) => isEnergyType(c)))
+    )
+  )
+
+  const auxConvex = coloredInMoves.find(isConvexType) || (isConvexType(fighter?.type) ? fighter.type : 'grass')
+  const auxConcave = coloredInMoves.find(isConcaveType) || (isConcaveType(fighter?.type) ? fighter.type : 'psychic')
+
+  // 若招式明確需要 2 種以上有色能量，自動以座標上升法最佳化整組能量骰面
+  if (coloredInMoves.length >= 2) {
+    return optimizeMultiTypeDiceSet(coloredInMoves, movesWithCost, qty, auxConvex, auxConcave)
+  }
+
+  // 若招式僅需單一有色能量（含無屬性寶可夢但帶鬥／超招式，如肯泰羅），以該能量為主屬性配純骰
+  if (coloredInMoves.length === 1) {
+    const primary = coloredInMoves[0]
+    return Array.from({ length: qty }, () => createOptimalDie(primary, auxConvex, auxConcave))
+  }
+
   if (isEnergyType(fighter?.type)) {
-    const auxConcave = CONCAVE_TYPES[0]
-    const auxConvex = CONVEX_TYPES[0]
     return Array.from({ length: qty }, (_, i) =>
       createOptimalDie(
         fighter.type,
@@ -99,12 +271,8 @@ export function createOptimalDiceSet(fighter, selectedMoves = [], count = 3) {
       )
     )
   }
-  // 龍 / 無屬性寶可夢：依已選招式需求自動分配純屬性骰
-  const preferred = inferPrimaryEnergyTypes(fighter, selectedMoves)
   return Array.from({ length: qty }, (_, i) => {
     const target = preferred[i % preferred.length]
-    const auxConvex = preferred.find(isConvexType) || 'grass'
-    const auxConcave = preferred.find(isConcaveType) || 'flying'
     return createOptimalDie(target, auxConvex, auxConcave)
   })
 }
