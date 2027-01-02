@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { FIGHTERS } from '../data/fighters'
 import { KANTO_LEADERS } from '../data/kantoLeaders'
-import { findAnyFighterById } from '../utils/crossGen'
+import { assetUrl } from '../utils/assetUrl'
 import { useLoadoutStore, clonePresetSnapshot } from '../composables/useLoadoutStore'
 import { useI18n } from '../i18n'
 import { useSound } from '../composables/useSound'
@@ -254,20 +254,17 @@ function confirmRoster() {
           :style="{ background: ld.accent }"
           @click="selectKantoLeader(ld)"
         >
-          <div class="ld-top">
-            <span class="ld-emoji">{{ ld.badgeEmoji }}</span>
-            <div>
-              <strong>{{ ld.name }}</strong>
-              <small>{{ ld.title }} · {{ ld.specialty }}</small>
-            </div>
+          <div class="ld-portrait-wrap">
+            <img
+              :src="assetUrl(ld.avatar)"
+              :alt="ld.name"
+              class="ld-portrait"
+              loading="lazy"
+            />
           </div>
-          <p class="ld-quote">「{{ ld.quote }}」</p>
-          <div class="ld-roster">
-            <div v-for="id in ld.roster" :key="id" class="ld-mon" :class="{ legacy: id.startsWith('legacy-') }">
-              <span v-if="id.startsWith('legacy-')" class="ld-tag">舊</span>
-              <FighterFigure v-if="findAnyFighterById(id)" :fighter="findAnyFighterById(id)" :size="30" />
-              <span>{{ findAnyFighterById(id)?.name?.['zh-TW'] || id }}</span>
-            </div>
+          <div class="ld-caption">
+            <strong>{{ ld.name }}</strong>
+            <small>{{ ld.title }}</small>
           </div>
         </button>
       </div>
@@ -283,20 +280,17 @@ function confirmRoster() {
           :style="{ background: ld.accent }"
           @click="selectKantoLeader(ld)"
         >
-          <div class="ld-top">
-            <span class="ld-emoji">{{ ld.badgeEmoji }}</span>
-            <div>
-              <strong>{{ ld.name }}</strong>
-              <small>{{ ld.title }} · {{ ld.specialty }}</small>
-            </div>
+          <div class="ld-portrait-wrap">
+            <img
+              :src="assetUrl(ld.avatar)"
+              :alt="ld.name"
+              class="ld-portrait"
+              loading="lazy"
+            />
           </div>
-          <p class="ld-quote">「{{ ld.quote }}」</p>
-          <div class="ld-roster">
-            <div v-for="id in ld.roster" :key="id" class="ld-mon" :class="{ legacy: id.startsWith('legacy-') }">
-              <span v-if="id.startsWith('legacy-')" class="ld-tag">舊</span>
-              <FighterFigure v-if="findAnyFighterById(id)" :fighter="findAnyFighterById(id)" :size="30" />
-              <span>{{ findAnyFighterById(id)?.name?.['zh-TW'] || id }}</span>
-            </div>
+          <div class="ld-caption">
+            <strong>{{ ld.name }}</strong>
+            <small>{{ ld.title }}</small>
           </div>
         </button>
       </div>
@@ -644,89 +638,72 @@ function confirmRoster() {
 }
 .leader-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
 }
 .leader-card {
   border: 2px solid rgba(31, 31, 29, 0.16);
-  border-radius: 16px;
-  padding: 12px;
-  text-align: left;
+  border-radius: 18px;
+  padding: 12px 10px 10px;
+  text-align: center;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
   transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
 }
 .leader-card:hover {
-  transform: translateY(-2px);
+  transform: translateY(-3px);
   border-color: var(--ink-strong);
-  box-shadow: 0 10px 22px rgba(0, 0, 0, 0.14);
+  box-shadow: 0 12px 24px rgba(0, 0, 0, 0.15);
 }
-.ld-top {
+.ld-portrait-wrap {
+  width: 100%;
+  height: clamp(128px, 19vw, 172px);
   display: flex;
-  align-items: center;
-  gap: 8px;
+  align-items: flex-end;
+  justify-content: center;
+  overflow: hidden;
 }
-.ld-emoji {
-  font-size: 28px;
-  line-height: 1;
+.ld-portrait {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 6px 8px rgba(0, 0, 0, 0.18));
+  pointer-events: none;
 }
-.ld-top strong {
+.ld-caption {
+  width: 100%;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.78);
+  padding: 5px 6px;
+}
+.ld-caption strong {
   display: block;
-  font-size: 17px;
+  font-size: 15px;
   font-weight: 900;
   color: var(--ink-strong);
+  line-height: 1.2;
 }
-.ld-top small {
+.ld-caption small {
   display: block;
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 700;
   color: #3f444a;
-}
-.ld-quote {
-  margin: 0;
-  font-size: 11.5px;
-  font-weight: 600;
-  color: #2f3338;
-  font-style: italic;
-}
-.ld-roster {
-  display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  gap: 4px;
-}
-.ld-mon {
-  position: relative;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(31, 31, 29, 0.12);
-  padding: 3px 2px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  text-align: center;
-  font-size: 9px;
-  font-weight: 800;
-  gap: 2px;
-}
-.ld-mon.legacy {
-  border-color: #d4891c;
-  background: rgba(255, 248, 224, 0.96);
-}
-.ld-tag {
-  position: absolute;
-  top: 1px;
-  left: 2px;
-  font-size: 8px;
-  font-weight: 900;
-  padding: 0 2px;
-  border-radius: 3px;
-  background: #8a4b00;
-  color: #fff;
+  margin-top: 2px;
+  line-height: 1.2;
 }
 @media (max-width: 720px) {
   .leader-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .ld-portrait-wrap {
+    height: 148px;
   }
 }
 @media (max-width: 560px) {
@@ -737,9 +714,6 @@ function confirmRoster() {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
   .roster-grid {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-  .ld-roster {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
