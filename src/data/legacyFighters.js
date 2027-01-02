@@ -312,16 +312,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出草能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害（新版可改為 +30）",
+        "note": "每有 1 個草能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害（新版可改為 +30）",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出草能量數×10 傷害"
+        "alwaysEffect": "每有 1 個草能量，傷害 +10"
       },
       {
         "code": "LGC015-W14",
@@ -332,11 +332,11 @@ export const LEGACY_FIGHTERS = [
           "grass",
           "grass"
         ],
-        "damage": 0,
+        "damage": 30,
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 8 顆迷你骰，站立數×10 加成下次每次攻擊（新版可改為 +20） / 你下一回合，能量骰子數量 -1",
+        "note": "你下一回合，能量骰子數量 +1 / 你下一回合，能量骰子數量 -1",
         "orientations": {
           "stand": "僅基礎傷害",
           "upside": "你下一回合，能量骰子數量 -1",
@@ -345,7 +345,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 8 顆迷你骰，站立數×10 加成下次每次攻擊（新版可改為 +20）"
+        "alwaysEffect": "你下一回合，能量骰子數量 +1"
       },
       {
         "code": "LGC015-W15",
@@ -360,7 +360,7 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 8 顆迷你骰，依站立數減少對手能量骰（新版可改為 -2） / 自己受到 20 傷害",
+        "note": "對手下一回合，能量骰子數量 -2 / 自己受到 20 傷害",
         "orientations": {
           "stand": "僅基礎傷害",
           "upside": "自己受到 20 傷害",
@@ -369,7 +369,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 8 顆迷你骰，依站立數減少對手能量骰（新版可改為 -2）"
+        "alwaysEffect": "對手下一回合，能量骰子數量 -2"
       },
       {
         "code": "LGC015-W16",
@@ -382,20 +382,20 @@ export const LEGACY_FIGHTERS = [
           "grass",
           "grass"
         ],
-        "damage": 20,
+        "damage": 40,
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 12 顆迷你骰，站立數×20 傷害（新版可改為基礎 60） / 傷害 +30 / 自己受到 10 傷害",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +20 / 自己受到 10 傷害 / 傷害 +30",
         "orientations": {
-          "stand": "傷害 +30",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "自己受到 10 傷害",
           "faceup": "傷害 +30",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "擲 12 顆迷你骰，站立數×20 傷害（新版可改為基礎 60）"
+        "alwaysEffect": "擲角色骰子 2 次"
       }
     ]
   },
@@ -711,16 +711,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出無能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個無能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出無能量數×10 傷害"
+        "alwaysEffect": "每有 1 個無能量，傷害 +10"
       },
       {
         "code": "LGC035-W14",
@@ -756,16 +756,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，依站立數增加下次無能量 / 再多擲 6 顆迷你骰",
+        "note": "你下一回合，能量骰子數量 +1 / 傷害 +10",
         "orientations": {
-          "stand": "再多擲 6 顆迷你骰",
+          "stand": "傷害 +10",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 6 顆迷你骰，依站立數增加下次無能量"
+        "alwaysEffect": "你下一回合，能量骰子數量 +1"
       },
       {
         "code": "LGC035-W16",
@@ -829,16 +829,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 12 顆迷你骰，站立數×10 傷害 / 再多擲 12 顆迷你骰 / 自己受到同等傷害",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20 / 自己受到 20 傷害",
         "orientations": {
-          "stand": "再多擲 12 顆迷你骰",
-          "upside": "自己受到同等傷害",
+          "stand": "角色骰子每成功一次，傷害 +20",
+          "upside": "自己受到 20 傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "擲 12 顆迷你骰，站立數×10 傷害"
+        "alwaysEffect": "擲角色骰子 3 次"
       },
       {
         "code": "LGC035-W19",
@@ -854,16 +854,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "僅限自身 HP 40 以下使用：擲 12 顆迷你骰，站立數×20 傷害 / 再多擲 6 顆迷你骰 / 自己受到 30 傷害",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20 / 自己受到 30 傷害",
         "orientations": {
-          "stand": "再多擲 6 顆迷你骰",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "自己受到 30 傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "僅限自身 HP 40 以下使用：擲 12 顆迷你骰，站立數×20 傷害"
+        "alwaysEffect": "擲角色骰子 3 次"
       },
       {
         "code": "LGC035-W20",
@@ -1384,16 +1384,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出無能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個無能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出無能量數×10 傷害"
+        "alwaysEffect": "每有 1 個無能量，傷害 +10"
       },
       {
         "code": "LGC040-W14",
@@ -1407,7 +1407,7 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，依站立數增加下回合能量骰 / 你下一回合，能量骰子數量 +1",
+        "note": "你下一回合，能量骰子數量 +1",
         "orientations": {
           "stand": "你下一回合，能量骰子數量 +1",
           "upside": "僅基礎傷害",
@@ -1416,7 +1416,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 6 顆迷你骰，依站立數增加下回合能量骰"
+        "alwaysEffect": "你下一回合，能量骰子數量 +1"
       },
       {
         "code": "LGC040-W15",
@@ -1427,20 +1427,19 @@ export const LEGACY_FIGHTERS = [
           "normal",
           "normal"
         ],
-        "damage": 50,
+        "damage": 30,
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "雙方各擲 12 顆迷你骰，站立較少的一方受到 50 傷害 / 你下一回合，能量骰子數量 -1",
+        "note": "傷害 +20 / 自己受到 20 傷害",
         "orientations": {
-          "stand": "僅基礎傷害",
-          "upside": "你下一回合，能量骰子數量 -1",
-          "faceup": "僅基礎傷害",
-          "facedown": "僅基礎傷害",
+          "stand": "傷害 +20",
+          "upside": "自己受到 20 傷害",
+          "faceup": "傷害 +20",
+          "facedown": "自己受到 20 傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        },
-        "alwaysEffect": "雙方各擲 12 顆迷你骰，站立較少的一方受到 50 傷害"
+        }
       },
       {
         "code": "LGC040-W16",
@@ -1774,16 +1773,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出無能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個無能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出無能量數×10 傷害"
+        "alwaysEffect": "每有 1 個無能量，傷害 +10"
       },
       {
         "code": "LGC052-W14",
@@ -1799,16 +1798,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 12 顆迷你骰，站立數×10 傷害且對手下一回合，能量骰子數量 -2 / 傷害 +20 / 你下一回合，能量骰子數量 -1",
+        "note": "擲角色骰子 2 次 / 對手下一回合，能量骰子數量 -2 / 角色骰子每成功一次，傷害 +20",
         "orientations": {
-          "stand": "傷害 +20",
-          "upside": "你下一回合，能量骰子數量 -1",
-          "faceup": "傷害 +20",
+          "stand": "角色骰子每成功一次，傷害 +20",
+          "upside": "僅基礎傷害",
+          "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "擲 12 顆迷你骰，站立數×10 傷害且對手下一回合，能量骰子數量 -2"
+        "alwaysEffect": "擲角色骰子 2 次 / 對手下一回合，能量骰子數量 -2"
       },
       {
         "code": "LGC052-W15",
@@ -1846,16 +1845,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 8 顆迷你骰，站立數×10 傷害 / 傷害 +10 / 自己受到 10 傷害",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +10 / 自己受到 10 傷害 / 傷害 +10",
         "orientations": {
-          "stand": "傷害 +10",
+          "stand": "角色骰子每成功一次，傷害 +10",
           "upside": "自己受到 10 傷害",
           "faceup": "傷害 +10",
           "facedown": "自己受到 10 傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +10",
+          "right": "角色骰子每成功一次，傷害 +10"
         },
-        "alwaysEffect": "擲 8 顆迷你骰，站立數×10 傷害"
+        "alwaysEffect": "擲角色骰子 2 次"
       }
     ]
   },
@@ -2169,16 +2168,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出水能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個水能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出水能量數×10 傷害"
+        "alwaysEffect": "每有 1 個水能量，傷害 +10"
       },
       {
         "code": "LGC054-W14",
@@ -2192,7 +2191,7 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，依站立數減少對手能量骰 / 回復 10 HP / 自己受到 10 傷害",
+        "note": "對手下一回合，能量骰子數量 -1 / 回復 10 HP / 自己受到 10 傷害",
         "orientations": {
           "stand": "回復 10 HP",
           "upside": "自己受到 10 傷害",
@@ -2201,7 +2200,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 6 顆迷你骰，依站立數減少對手能量骰"
+        "alwaysEffect": "對手下一回合，能量骰子數量 -1"
       },
       {
         "code": "LGC054-W15",
@@ -2217,16 +2216,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "額外擲 8 顆迷你骰，站立數×20 追加傷害 / 傷害 +20 / 你下一回合，能量骰子數量 -1",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +20 / 你下一回合，能量骰子數量 -1",
         "orientations": {
-          "stand": "傷害 +20",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "你下一回合，能量骰子數量 -1",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "額外擲 8 顆迷你骰，站立數×20 追加傷害"
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "LGC054-W16",
@@ -2241,7 +2240,7 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "封鎖對手下回合的迷你骰招式 / 傷害 +10 / 你下一回合，能量骰子數量 -1",
+        "note": "傷害 +10 / 你下一回合，能量骰子數量 -1",
         "orientations": {
           "stand": "傷害 +10",
           "upside": "你下一回合，能量骰子數量 -1",
@@ -2249,8 +2248,7 @@ export const LEGACY_FIGHTERS = [
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        },
-        "alwaysEffect": "封鎖對手下回合的迷你骰招式"
+        }
       }
     ]
   },
@@ -2560,16 +2558,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出水能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個水能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出水能量數×10 傷害"
+        "alwaysEffect": "每有 1 個水能量，傷害 +10"
       },
       {
         "code": "LGC061-W14",
@@ -2584,7 +2582,7 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，站立數×20 HP 回復 / 你下一回合，能量骰子數量 -1",
+        "note": "回復 30 HP / 你下一回合，能量骰子數量 -1",
         "orientations": {
           "stand": "僅基礎傷害",
           "upside": "你下一回合，能量骰子數量 -1",
@@ -2593,7 +2591,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 6 顆迷你骰，站立數×20 HP 回復"
+        "alwaysEffect": "回復 30 HP"
       },
       {
         "code": "LGC061-W15",
@@ -2608,7 +2606,7 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 12 顆迷你骰，依站立數減少對手能量骰 / 自己受到 10 傷害",
+        "note": "對手下一回合，能量骰子數量 -2 / 自己受到 10 傷害",
         "orientations": {
           "stand": "僅基礎傷害",
           "upside": "自己受到 10 傷害",
@@ -2617,7 +2615,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 12 顆迷你骰，依站立數減少對手能量骰"
+        "alwaysEffect": "對手下一回合，能量骰子數量 -2"
       },
       {
         "code": "LGC061-W16",
@@ -2628,20 +2626,19 @@ export const LEGACY_FIGHTERS = [
           "water",
           "water"
         ],
-        "damage": 50,
+        "damage": 30,
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "雙方各擲 12 顆迷你骰，我方站立較多時造成 50 傷害 / 自己受到 20 傷害",
+        "note": "傷害 +20 / 自己受到 20 傷害",
         "orientations": {
-          "stand": "僅基礎傷害",
+          "stand": "傷害 +20",
           "upside": "自己受到 20 傷害",
-          "faceup": "僅基礎傷害",
-          "facedown": "僅基礎傷害",
+          "faceup": "傷害 +20",
+          "facedown": "自己受到 20 傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
-        },
-        "alwaysEffect": "雙方各擲 12 顆迷你骰，我方站立較多時造成 50 傷害"
+        }
       }
     ]
   },
@@ -4052,16 +4049,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出闘能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個鬥能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出闘能量數×10 傷害"
+        "alwaysEffect": "每有 1 個鬥能量，傷害 +10"
       },
       {
         "code": "LGC066-W14",
@@ -4098,16 +4095,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "雙方各擲 12 顆迷你骰：我方站立×20 攻擊、對手站立×10 自傷 / 傷害 +20 / 自己受到 20 傷害",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +20 / 自己受到 20 傷害",
         "orientations": {
-          "stand": "傷害 +20",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "自己受到 20 傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "雙方各擲 12 顆迷你骰：我方站立×20 攻擊、對手站立×10 自傷"
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "LGC066-W16",
@@ -4123,16 +4120,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "僅限自身 HP 40 以下：擲 12 顆迷你骰，站立數×20 傷害 / 再追加 6 顆迷你骰",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20",
         "orientations": {
-          "stand": "再追加 6 顆迷你骰",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "僅限自身 HP 40 以下：擲 12 顆迷你骰，站立數×20 傷害"
+        "alwaysEffect": "擲角色骰子 3 次"
       },
       {
         "code": "LGC066-W17",
@@ -4173,16 +4170,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，站立數×20 傷害 / 再追加 6 顆迷你骰 / 自己受到同等傷害",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +20 / 自己受到 20 傷害",
         "orientations": {
-          "stand": "再追加 6 顆迷你骰",
-          "upside": "自己受到同等傷害",
-          "faceup": "再追加 6 顆迷你骰",
-          "facedown": "自己受到同等傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "stand": "角色骰子每成功一次，傷害 +20",
+          "upside": "自己受到 20 傷害",
+          "faceup": "僅基礎傷害",
+          "facedown": "自己受到 20 傷害",
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "擲 6 顆迷你骰，站立數×20 傷害"
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "LGC066-W19",
@@ -4196,16 +4193,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "雙方各擲 12 顆迷你骰，站立多者以該數×20 傷害攻擊少者 / 傷害 +30",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +20",
         "orientations": {
-          "stand": "傷害 +30",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "雙方各擲 12 顆迷你骰，站立多者以該數×20 傷害攻擊少者"
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "LGC066-W20",
@@ -4540,16 +4537,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出闘能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個鬥能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出闘能量數×10 傷害"
+        "alwaysEffect": "每有 1 個鬥能量，傷害 +10"
       },
       {
         "code": "LGC076-W14",
@@ -4564,16 +4561,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，依站立數增加下次能量骰 / 改擲 12 顆迷你骰 / 自己受到 10 傷害",
+        "note": "你下一回合，能量骰子數量 +1 / 傷害 +10 / 自己受到 10 傷害",
         "orientations": {
-          "stand": "改擲 12 顆迷你骰",
+          "stand": "傷害 +10",
           "upside": "自己受到 10 傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 6 顆迷你骰，依站立數增加下次能量骰"
+        "alwaysEffect": "你下一回合，能量骰子數量 +1"
       },
       {
         "code": "LGC076-W15",
@@ -4584,20 +4581,20 @@ export const LEGACY_FIGHTERS = [
           "fighting",
           "fighting"
         ],
-        "damage": 20,
+        "damage": 60,
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 12 顆迷你骰站立×20 攻擊，再擲 6 顆站立×20 自傷 / 自傷再加擲 6 顆迷你骰",
+        "note": "自己受到 30 傷害 / 傷害 +20 / 自己受到 10 傷害",
         "orientations": {
-          "stand": "僅基礎傷害",
-          "upside": "自傷再加擲 6 顆迷你骰",
+          "stand": "傷害 +20",
+          "upside": "自己受到 10 傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "傷害 +20",
+          "right": "傷害 +20"
         },
-        "alwaysEffect": "擲 12 顆迷你骰站立×20 攻擊，再擲 6 顆站立×20 自傷"
+        "alwaysEffect": "自己受到 30 傷害"
       },
       {
         "code": "LGC076-W16",
@@ -4612,15 +4609,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，站立數×20 追加傷害",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +20",
         "orientations": {
-          "stand": "擲 6 顆迷你骰，站立數×20 追加傷害",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "僅基礎傷害",
-          "faceup": "擲 6 顆迷你骰，站立數×20 追加傷害",
+          "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
-        }
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
+        },
+        "alwaysEffect": "擲角色骰子 2 次"
       }
     ]
   },
@@ -4933,16 +4931,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出炎能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個火能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出炎能量數×10 傷害"
+        "alwaysEffect": "每有 1 個火能量，傷害 +10"
       },
       {
         "code": "LGC078-W14",
@@ -4953,11 +4951,11 @@ export const LEGACY_FIGHTERS = [
           "fire",
           "fire"
         ],
-        "damage": 0,
+        "damage": 20,
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，站立數×10 加成下次每次攻擊傷害 / 自己受到 10 傷害",
+        "note": "你下一回合，能量骰子數量 +1 / 自己受到 10 傷害",
         "orientations": {
           "stand": "僅基礎傷害",
           "upside": "自己受到 10 傷害",
@@ -4966,7 +4964,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 6 顆迷你骰，站立數×10 加成下次每次攻擊傷害"
+        "alwaysEffect": "你下一回合，能量骰子數量 +1"
       },
       {
         "code": "LGC078-W15",
@@ -4982,16 +4980,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 8 顆迷你骰，站立數×20 傷害 / 再擲 6 顆迷你骰，站立數×10 追加傷害 / 自己受到 20 傷害",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +20 / 自己受到 20 傷害",
         "orientations": {
-          "stand": "再擲 6 顆迷你骰，站立數×10 追加傷害",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "自己受到 20 傷害",
-          "faceup": "再擲 6 顆迷你骰，站立數×10 追加傷害",
+          "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "擲 8 顆迷你骰，站立數×20 傷害"
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "LGC078-W16",
@@ -5006,16 +5004,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "下回合受攻擊時擲 12 顆迷你骰，站立數×10 反擊對手 / 立即造成 20 傷害",
+        "note": "受到的傷害 -30 / 傷害 +20",
         "orientations": {
-          "stand": "立即造成 20 傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
-          "faceup": "立即造成 20 傷害",
+          "faceup": "傷害 +20",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "下回合受攻擊時擲 12 顆迷你骰，站立數×10 反擊對手"
+        "alwaysEffect": "受到的傷害 -30"
       }
     ]
   },
@@ -5324,16 +5322,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出超能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個超能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出超能量數×10 傷害"
+        "alwaysEffect": "每有 1 個超能量，傷害 +10"
       },
       {
         "code": "LGC080-W14",
@@ -5348,16 +5346,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "下次自己回合追加超或水能量 +1 / 擲 6 顆迷你骰，站立數×10 HP 回復 / 你下一回合，能量骰子數量 -1",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +10 / 你下一回合，能量骰子數量 -1",
         "orientations": {
-          "stand": "擲 6 顆迷你骰，站立數×10 HP 回復",
+          "stand": "角色骰子每成功一次，傷害 +10",
           "upside": "你下一回合，能量骰子數量 -1",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +10",
+          "right": "角色骰子每成功一次，傷害 +10"
         },
-        "alwaysEffect": "下次自己回合追加超或水能量 +1"
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "LGC080-W15",
@@ -5370,20 +5368,20 @@ export const LEGACY_FIGHTERS = [
           "psychic",
           "water"
         ],
-        "damage": 20,
+        "damage": 30,
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "額外擲 12 顆迷你骰，站立數×20 追加傷害 / 你下一回合，能量骰子數量 -1",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20 / 你下一回合，能量骰子數量 -1",
         "orientations": {
-          "stand": "僅基礎傷害",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "你下一回合，能量骰子數量 -1",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "額外擲 12 顆迷你骰，站立數×20 追加傷害"
+        "alwaysEffect": "擲角色骰子 3 次"
       },
       {
         "code": "LGC080-W16",
@@ -5397,15 +5395,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，站立數×10 追加傷害 / 自己受到 10 傷害",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +10 / 自己受到 10 傷害",
         "orientations": {
-          "stand": "擲 6 顆迷你骰，站立數×10 追加傷害",
+          "stand": "角色骰子每成功一次，傷害 +10",
           "upside": "自己受到 10 傷害",
-          "faceup": "擲 6 顆迷你骰，站立數×10 追加傷害",
+          "faceup": "僅基礎傷害",
           "facedown": "自己受到 10 傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
-        }
+          "left": "角色骰子每成功一次，傷害 +10",
+          "right": "角色骰子每成功一次，傷害 +10"
+        },
+        "alwaysEffect": "擲角色骰子 2 次"
       }
     ]
   },
@@ -6016,16 +6015,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出悪(原超)能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個惡能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出悪(原超)能量數×10 傷害"
+        "alwaysEffect": "每有 1 個惡能量，傷害 +10"
       },
       {
         "code": "LGC093-W14",
@@ -6039,16 +6038,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰站立×10 傷害；前回合「催眠術」成功再擲 6 顆 / 自己受到 10 傷害",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +10 / 自己受到 10 傷害",
         "orientations": {
-          "stand": "僅基礎傷害",
+          "stand": "角色骰子每成功一次，傷害 +10",
           "upside": "自己受到 10 傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +10",
+          "right": "角色骰子每成功一次，傷害 +10"
         },
-        "alwaysEffect": "擲 6 顆迷你骰站立×10 傷害；前回合「催眠術」成功再擲 6 顆"
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "LGC093-W15",
@@ -6063,14 +6062,14 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲角色骰子 2 次 / 每次傷害 +10 / 自己擲 6 顆迷你骰站立×10 自傷",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +10 / 自己受到 20 傷害 / 每次傷害 +10",
         "orientations": {
-          "stand": "每次傷害 +10",
-          "upside": "自己擲 6 顆迷你骰站立×10 自傷",
+          "stand": "角色骰子每成功一次，傷害 +10",
+          "upside": "自己受到 20 傷害",
           "faceup": "每次傷害 +10",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +10",
+          "right": "角色骰子每成功一次，傷害 +10"
         },
         "alwaysEffect": "擲角色骰子 2 次"
       },
@@ -6088,16 +6087,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "額外擲 12 顆迷你骰，站立數×10 追加傷害 / 傷害 +20 / 自己受到 20 傷害",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20 / 自己受到 20 傷害",
         "orientations": {
-          "stand": "傷害 +20",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "自己受到 20 傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "額外擲 12 顆迷你骰，站立數×10 追加傷害"
+        "alwaysEffect": "擲角色骰子 3 次"
       }
     ]
   },
@@ -6711,16 +6710,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出闘能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個鬥能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出闘能量數×10 傷害"
+        "alwaysEffect": "每有 1 個鬥能量，傷害 +10"
       },
       {
         "code": "LGC112-W14",
@@ -6734,16 +6733,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 12 顆迷你骰，站立數×20 減少下回合所受傷害 / 改為只擲 6 顆迷你骰",
+        "note": "受到的傷害 -40 / 受到的傷害 -10",
         "orientations": {
           "stand": "僅基礎傷害",
-          "upside": "改為只擲 6 顆迷你骰",
+          "upside": "受到的傷害 -10",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 12 顆迷你骰，站立數×20 減少下回合所受傷害"
+        "alwaysEffect": "受到的傷害 -40"
       },
       {
         "code": "LGC112-W15",
@@ -6757,16 +6756,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "雙方各擲 12 顆迷你骰，站立多者以該數×20 攻擊少者 / 對手下一回合，能量骰子數量 -1",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +20 / 對手下一回合，能量骰子數量 -1",
         "orientations": {
-          "stand": "對手下一回合，能量骰子數量 -1",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "對手下一回合，能量骰子數量 -1",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "雙方各擲 12 顆迷你骰，站立多者以該數×20 攻擊少者"
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "LGC112-W16",
@@ -6781,16 +6780,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 7 顆迷你骰，站立數×10 傷害並可持續累積 / 自己受到同等傷害",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +10 / 自己受到 20 傷害",
         "orientations": {
-          "stand": "僅基礎傷害",
-          "upside": "自己受到同等傷害",
+          "stand": "角色骰子每成功一次，傷害 +10",
+          "upside": "自己受到 20 傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +10",
+          "right": "角色骰子每成功一次，傷害 +10"
         },
-        "alwaysEffect": "擲 7 顆迷你骰，站立數×10 傷害並可持續累積"
+        "alwaysEffect": "擲角色骰子 2 次"
       }
     ]
   },
@@ -7101,16 +7100,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出草能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個草能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出草能量數×10 傷害"
+        "alwaysEffect": "每有 1 個草能量，傷害 +10"
       },
       {
         "code": "LGC123-W14",
@@ -7124,7 +7123,7 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 12 顆迷你骰，站立數×10 減少下回合所受傷害 / 你下一回合，能量骰子數量 +1",
+        "note": "受到的傷害 -30 / 你下一回合，能量骰子數量 +1",
         "orientations": {
           "stand": "你下一回合，能量骰子數量 +1",
           "upside": "僅基礎傷害",
@@ -7133,7 +7132,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 12 顆迷你骰，站立數×10 減少下回合所受傷害"
+        "alwaysEffect": "受到的傷害 -30"
       },
       {
         "code": "LGC123-W15",
@@ -7148,15 +7147,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 12 顆迷你骰，站立數×10 追加傷害 / 擲 12 顆迷你骰，站立數×10 自傷",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +10",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
-          "upside": "擲 12 顆迷你骰，站立數×10 自傷",
+          "stand": "角色骰子每成功一次，傷害 +10",
+          "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
-        }
+          "left": "角色骰子每成功一次，傷害 +10",
+          "right": "角色骰子每成功一次，傷害 +10"
+        },
+        "alwaysEffect": "擲角色骰子 3 次"
       },
       {
         "code": "LGC123-W16",
@@ -7169,20 +7169,20 @@ export const LEGACY_FIGHTERS = [
           "grass",
           "grass"
         ],
-        "damage": 20,
+        "damage": 30,
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "僅限自身 HP 40 以下：擲 12 顆迷你骰，站立數×20 傷害 / 再追加 6 顆迷你骰",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20",
         "orientations": {
-          "stand": "再追加 6 顆迷你骰",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "僅限自身 HP 40 以下：擲 12 顆迷你骰，站立數×20 傷害"
+        "alwaysEffect": "擲角色骰子 3 次"
       }
     ]
   },
@@ -7493,16 +7493,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出雷能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個雷能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出雷能量數×10 傷害"
+        "alwaysEffect": "每有 1 個雷能量，傷害 +10"
       },
       {
         "code": "LGC125-W14",
@@ -7517,7 +7517,7 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 8 顆迷你骰，依站立數減少對手能量骰 / 額外造成 10 傷害",
+        "note": "對手下一回合，能量骰子數量 -2 / 額外造成 10 傷害",
         "orientations": {
           "stand": "額外造成 10 傷害",
           "upside": "僅基礎傷害",
@@ -7526,7 +7526,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 8 顆迷你骰，依站立數減少對手能量骰"
+        "alwaysEffect": "對手下一回合，能量骰子數量 -2"
       },
       {
         "code": "LGC125-W15",
@@ -7541,7 +7541,7 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "回復 10 HP，並擲 6 顆迷你骰依站立數增加能量骰 / 自己受到 20 傷害",
+        "note": "回復 10 HP / 你下一回合，能量骰子數量 +1 / 自己受到 20 傷害",
         "orientations": {
           "stand": "僅基礎傷害",
           "upside": "自己受到 20 傷害",
@@ -7550,7 +7550,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "回復 10 HP，並擲 6 顆迷你骰依站立數增加能量骰"
+        "alwaysEffect": "回復 10 HP / 你下一回合，能量骰子數量 +1"
       },
       {
         "code": "LGC125-W16",
@@ -7566,16 +7566,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "額外擲 6 顆迷你骰，站立數×20 追加傷害 / 傷害 +20 / 自己受到 20 傷害",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +20 / 自己受到 20 傷害 / 傷害 +20",
         "orientations": {
-          "stand": "傷害 +20",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "自己受到 20 傷害",
           "faceup": "傷害 +20",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "額外擲 6 顆迷你骰，站立數×20 追加傷害"
+        "alwaysEffect": "擲角色骰子 2 次"
       }
     ]
   },
@@ -7886,16 +7886,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出無能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個無能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出無能量數×10 傷害"
+        "alwaysEffect": "每有 1 個無能量，傷害 +10"
       },
       {
         "code": "LGC128-W14",
@@ -7934,16 +7934,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "額外擲 6 顆迷你骰，依站立數減少對手能量骰 / 減少能量骰效果失效",
+        "note": "對手下一回合，能量骰子數量 -1",
         "orientations": {
           "stand": "僅基礎傷害",
-          "upside": "減少能量骰效果失效",
+          "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
-          "facedown": "減少能量骰效果失效",
+          "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "額外擲 6 顆迷你骰，依站立數減少對手能量骰"
+        "alwaysEffect": "對手下一回合，能量骰子數量 -1"
       },
       {
         "code": "LGC128-W16",
@@ -8165,15 +8165,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 8 顆迷你骰，站立數×10 追加傷害 / 你下一回合，能量骰子數量 -1",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +10 / 你下一回合，能量骰子數量 -1",
         "orientations": {
-          "stand": "擲 8 顆迷你骰，站立數×10 追加傷害",
+          "stand": "角色骰子每成功一次，傷害 +10",
           "upside": "你下一回合，能量骰子數量 -1",
-          "faceup": "擲 8 顆迷你骰，站立數×10 追加傷害",
+          "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
-        }
+          "left": "角色骰子每成功一次，傷害 +10",
+          "right": "角色骰子每成功一次，傷害 +10"
+        },
+        "alwaysEffect": "擲角色骰子 2 次"
       }
     ]
   },
@@ -8482,16 +8483,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出無能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個無能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出無能量數×10 傷害"
+        "alwaysEffect": "每有 1 個無能量，傷害 +10"
       },
       {
         "code": "LGC132-W14",
@@ -8506,16 +8507,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 12 顆迷你骰，依站立數增加下回合能量骰 / 再追加 6 顆迷你骰增加能量骰 / 你下一回合，能量骰子數量 -2",
+        "note": "你下一回合，能量骰子數量 +2 / 你下一回合，能量骰子數量 +1 / 你下一回合，能量骰子數量 -2",
         "orientations": {
-          "stand": "再追加 6 顆迷你骰增加能量骰",
+          "stand": "你下一回合，能量骰子數量 +1",
           "upside": "你下一回合，能量骰子數量 -2",
-          "faceup": "再追加 6 顆迷你骰增加能量骰",
+          "faceup": "你下一回合，能量骰子數量 +1",
           "facedown": "你下一回合，能量骰子數量 -2",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 12 顆迷你骰，依站立數增加下回合能量骰"
+        "alwaysEffect": "你下一回合，能量骰子數量 +2"
       },
       {
         "code": "LGC132-W15",
@@ -8531,16 +8532,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 12 顆迷你骰，站立數×20 傷害 / 自己受到 20 傷害",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20 / 自己受到 20 傷害",
         "orientations": {
-          "stand": "僅基礎傷害",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "自己受到 20 傷害",
           "faceup": "僅基礎傷害",
           "facedown": "自己受到 20 傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "擲 12 顆迷你骰，站立數×20 傷害"
+        "alwaysEffect": "擲角色骰子 3 次"
       }
     ]
   },
@@ -9364,16 +9365,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出闘能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個鬥能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出闘能量數×10 傷害"
+        "alwaysEffect": "每有 1 個鬥能量，傷害 +10"
       },
       {
         "code": "LGC141-W14",
@@ -9387,7 +9388,7 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，依站立數增加下回合能量骰 / 你下一回合，能量骰子數量 +1 / 自己受到 10 傷害",
+        "note": "你下一回合，能量骰子數量 +1 / 自己受到 10 傷害",
         "orientations": {
           "stand": "你下一回合，能量骰子數量 +1",
           "upside": "自己受到 10 傷害",
@@ -9396,7 +9397,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 6 顆迷你骰，依站立數增加下回合能量骰"
+        "alwaysEffect": "你下一回合，能量骰子數量 +1"
       },
       {
         "code": "LGC141-W15",
@@ -9411,15 +9412,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，站立數×10 追加傷害 / 自己受到 10 傷害",
+        "note": "擲角色骰子 2 次 / 角色骰子每成功一次，傷害 +10 / 自己受到 10 傷害",
         "orientations": {
-          "stand": "擲 6 顆迷你骰，站立數×10 追加傷害",
+          "stand": "角色骰子每成功一次，傷害 +10",
           "upside": "自己受到 10 傷害",
-          "faceup": "擲 6 顆迷你骰，站立數×10 追加傷害",
+          "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
-        }
+          "left": "角色骰子每成功一次，傷害 +10",
+          "right": "角色骰子每成功一次，傷害 +10"
+        },
+        "alwaysEffect": "擲角色骰子 2 次"
       },
       {
         "code": "LGC141-W16",
@@ -9757,16 +9759,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出闘能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個鬥能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出闘能量數×10 傷害"
+        "alwaysEffect": "每有 1 個鬥能量，傷害 +10"
       },
       {
         "code": "LGC142-W14",
@@ -9780,16 +9782,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，依站立數增加下回合能量骰 / 改擲 8 顆迷你骰 / 自己受到 10 傷害",
+        "note": "你下一回合，能量骰子數量 +1 / 自己受到 10 傷害",
         "orientations": {
-          "stand": "改擲 8 顆迷你骰",
+          "stand": "你下一回合，能量骰子數量 +1",
           "upside": "自己受到 10 傷害",
-          "faceup": "改擲 8 顆迷你骰",
+          "faceup": "你下一回合，能量骰子數量 +1",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 6 顆迷你骰，依站立數增加下回合能量骰"
+        "alwaysEffect": "你下一回合，能量骰子數量 +1"
       },
       {
         "code": "LGC142-W15",
@@ -9830,16 +9832,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "額外擲 8 顆迷你骰，站立數×20 追加傷害 / 傷害 +20 / 自己受到 20 傷害",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20 / 自己受到 20 傷害 / 傷害 +20",
         "orientations": {
-          "stand": "傷害 +20",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "自己受到 20 傷害",
           "faceup": "傷害 +20",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "額外擲 8 顆迷你骰，站立數×20 追加傷害"
+        "alwaysEffect": "擲角色骰子 3 次"
       }
     ]
   },
@@ -9874,16 +9876,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出超能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個超能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出超能量數×10 傷害"
+        "alwaysEffect": "每有 1 個超能量，傷害 +10"
       },
       {
         "code": "LGC150-W02",
@@ -9919,11 +9921,11 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "封鎖對手下回合的迷你骰招式",
+        "note": "封鎖對手 1 個招式",
         "orientations": {
-          "stand": "封鎖對手下回合的迷你骰招式",
+          "stand": "封鎖對手 1 個招式",
           "upside": "僅基礎傷害",
-          "faceup": "封鎖對手下回合的迷你骰招式",
+          "faceup": "封鎖對手 1 個招式",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
@@ -9942,16 +9944,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，站立數×20 HP 回復 / 再追加 6 顆迷你骰 / 下次自己回合暫停 1 次",
+        "note": "回復 30 HP / 回復 10 HP / 你下一回合，能量骰子數量 -1",
         "orientations": {
-          "stand": "再追加 6 顆迷你骰",
-          "upside": "下次自己回合暫停 1 次",
+          "stand": "回復 10 HP",
+          "upside": "你下一回合，能量骰子數量 -1",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 6 顆迷你骰，站立數×20 HP 回復"
+        "alwaysEffect": "回復 30 HP"
       },
       {
         "code": "LGC150-W05",
@@ -9967,16 +9969,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "僅限自身 HP 40 以下：擲 12 顆迷你骰，站立數×20 傷害 / 再追加 6 顆迷你骰",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20",
         "orientations": {
-          "stand": "再追加 6 顆迷你骰",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "僅限自身 HP 40 以下：擲 12 顆迷你骰，站立數×20 傷害"
+        "alwaysEffect": "擲角色骰子 3 次"
       },
       {
         "code": "LGC150-W06",
@@ -10013,16 +10015,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出超能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個超能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出超能量數×10 傷害"
+        "alwaysEffect": "每有 1 個超能量，傷害 +10"
       },
       {
         "code": "LGC150-W08",
@@ -10154,16 +10156,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "SP招式：擲出超能量數×10 傷害 / 擲 12 顆迷你骰，站立數×10 追加傷害",
+        "note": "每有 1 個超能量，傷害 +10 / 傷害 +20",
         "orientations": {
-          "stand": "擲 12 顆迷你骰，站立數×10 追加傷害",
+          "stand": "傷害 +20",
           "upside": "僅基礎傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "SP招式：擲出超能量數×10 傷害"
+        "alwaysEffect": "每有 1 個超能量，傷害 +10"
       },
       {
         "code": "LGC150-W14",
@@ -10174,11 +10176,11 @@ export const LEGACY_FIGHTERS = [
           "psychic",
           "psychic"
         ],
-        "damage": 0,
+        "damage": 30,
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 8 顆迷你骰，站立數×10 加成下次己方傷害 / 自己受到 20 傷害",
+        "note": "你下一回合，能量骰子數量 +1 / 自己受到 20 傷害",
         "orientations": {
           "stand": "僅基礎傷害",
           "upside": "自己受到 20 傷害",
@@ -10187,7 +10189,7 @@ export const LEGACY_FIGHTERS = [
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 8 顆迷你骰，站立數×10 加成下次己方傷害"
+        "alwaysEffect": "你下一回合，能量骰子數量 +1"
       },
       {
         "code": "LGC150-W15",
@@ -10202,16 +10204,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 6 顆迷你骰，依站立數增加下回合能量骰 / 再追加 6 顆迷你骰 / 你下一回合，能量骰子數量 -1",
+        "note": "你下一回合，能量骰子數量 +1 / 傷害 +10 / 你下一回合，能量骰子數量 -1",
         "orientations": {
-          "stand": "再追加 6 顆迷你骰",
+          "stand": "傷害 +10",
           "upside": "你下一回合，能量骰子數量 -1",
-          "faceup": "再追加 6 顆迷你骰",
+          "faceup": "傷害 +10",
           "facedown": "僅基礎傷害",
           "left": "僅基礎傷害",
           "right": "僅基礎傷害"
         },
-        "alwaysEffect": "擲 6 顆迷你骰，依站立數增加下回合能量骰"
+        "alwaysEffect": "你下一回合，能量骰子數量 +1"
       },
       {
         "code": "LGC150-W16",
@@ -10227,16 +10229,16 @@ export const LEGACY_FIGHTERS = [
         "effect": null,
         "isEvolutionCard": false,
         "isEvolutionSetMove": false,
-        "note": "擲 12 顆迷你骰，站立數×10 傷害 / 再追加 12 顆迷你骰 / 自己受到 20 傷害",
+        "note": "擲角色骰子 3 次 / 角色骰子每成功一次，傷害 +20 / 自己受到 20 傷害",
         "orientations": {
-          "stand": "再追加 12 顆迷你骰",
+          "stand": "角色骰子每成功一次，傷害 +20",
           "upside": "自己受到 20 傷害",
           "faceup": "僅基礎傷害",
           "facedown": "僅基礎傷害",
-          "left": "僅基礎傷害",
-          "right": "僅基礎傷害"
+          "left": "角色骰子每成功一次，傷害 +20",
+          "right": "角色骰子每成功一次，傷害 +20"
         },
-        "alwaysEffect": "擲 12 顆迷你骰，站立數×10 傷害"
+        "alwaysEffect": "擲角色骰子 3 次"
       },
       {
         "code": "LGC150-W17",
