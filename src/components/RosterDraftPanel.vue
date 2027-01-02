@@ -27,6 +27,7 @@ const SELECTABLE = FIGHTERS.filter((f) => f.series !== 'evolution')
 
 const step = ref('choose') // 'choose' | 'pickLeader' | 'pickA' | 'handoff' | 'pickB'
 const selectedLeader = ref(null)
+const previewLeader = ref(null)
 const rosterA = ref([])
 const rosterB = ref([])
 const presetsMapA = ref({}) // { [fighterId]: clonedPresetSnapshot }
@@ -38,7 +39,19 @@ const GYM_LEADERS = KANTO_LEADERS.filter((l) => l.group === 'gym')
 const ELITE_FOUR = KANTO_LEADERS.filter((l) => l.group === 'elite4')
 
 function selectKantoLeader(leader) {
-  selectedLeader.value = leader
+  playClick()
+  previewLeader.value = leader
+}
+
+function closeLeaderModal() {
+  playClick()
+  previewLeader.value = null
+}
+
+function confirmLeaderBattle() {
+  if (!previewLeader.value) return
+  selectedLeader.value = previewLeader.value
+  previewLeader.value = null
   playClick()
   step.value = 'pickA'
 }
@@ -404,6 +417,54 @@ function confirmRoster() {
         </button>
       </div>
     </template>
+
+    <!-- 館主／四天王台詞確認視窗 -->
+    <Teleport to="body">
+      <div
+        v-if="previewLeader && step === 'pickLeader'"
+        class="leader-modal-backdrop"
+        @click.self="closeLeaderModal"
+      >
+        <div
+          class="leader-modal"
+          role="dialog"
+          aria-modal="true"
+          :aria-label="`${previewLeader.name} 挑戰確認`"
+          :style="{ background: previewLeader.accent }"
+        >
+          <div class="lm-portrait-wrap">
+            <img
+              :src="assetUrl(previewLeader.avatar)"
+              :alt="previewLeader.name"
+              class="lm-portrait"
+            />
+          </div>
+          <div class="lm-info">
+            <span class="lm-title">{{ previewLeader.title }}</span>
+            <h3 class="lm-name">{{ previewLeader.name }}</h3>
+            <p class="lm-quote">「{{ previewLeader.quote }}」</p>
+          </div>
+          <div class="lm-actions">
+            <button
+              id="btn-confirm-leader"
+              type="button"
+              class="btn btn-lime lm-btn"
+              @click="confirmLeaderBattle"
+            >
+              確認與{{ previewLeader.name }}對戰
+            </button>
+            <button
+              id="btn-reselect-leader"
+              type="button"
+              class="btn btn-secondary lm-btn"
+              @click="closeLeaderModal"
+            >
+              重新選擇對手
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </section>
 </template>
 
@@ -716,5 +777,102 @@ function confirmRoster() {
   .roster-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
+}
+
+.leader-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1200;
+  background: rgba(15, 23, 35, 0.62);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+.leader-modal {
+  width: min(100%, 400px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  border-radius: 24px;
+  border: 3px solid #1f1f1d;
+  box-shadow: 0 22px 48px rgba(0, 0, 0, 0.34);
+  padding: 20px 18px 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  text-align: center;
+  animation: lm-pop 0.16s ease-out;
+}
+@keyframes lm-pop {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+.lm-portrait-wrap {
+  width: 100%;
+  height: clamp(190px, 34dvh, 260px);
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+.lm-portrait {
+  max-width: 100%;
+  max-height: 100%;
+  width: auto;
+  height: auto;
+  object-fit: contain;
+  object-position: center bottom;
+  filter: drop-shadow(0 10px 16px rgba(0, 0, 0, 0.22));
+}
+.lm-info {
+  width: 100%;
+  background: rgba(255, 255, 255, 0.9);
+  border: 1.5px solid rgba(31, 31, 29, 0.14);
+  border-radius: 16px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.lm-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: #4b525a;
+}
+.lm-name {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--ink-strong);
+  line-height: 1.2;
+}
+.lm-quote {
+  margin: 6px 0 0;
+  font-size: 14.5px;
+  font-weight: 700;
+  color: #1f2429;
+  line-height: 1.5;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(31, 31, 29, 0.18);
+}
+.lm-actions {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.lm-btn {
+  width: 100%;
+  justify-content: center;
+  min-height: 44px;
+  font-size: 15px;
+  font-weight: 900;
 }
 </style>
